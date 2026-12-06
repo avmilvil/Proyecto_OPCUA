@@ -27,7 +27,7 @@ async def main():
     obj_global = await planta.add_object(idx, "Planta_Global")
     nodos_global = {
         "Alarma_General": await obj_global.add_variable(
-            idx, "Alarma_General", ua.Variant(False, ua.VariantType.Boolean)
+            idx, "Alarma_General", ua.Variant(True, ua.VariantType.Boolean)
         ),
         "Zonas_En_Peligro": await obj_global.add_variable(
             idx, "Zonas_En_Peligro", ua.Variant(0, ua.VariantType.Int32)
@@ -47,7 +47,7 @@ async def main():
             )
 
         nodos_zonas[zona]["Estado_Alarma"] = await obj_zona.add_variable(
-            idx, "Estado_Alarma", ua.Variant("SIN_DATOS", ua.VariantType.String)
+            idx, "Estado_Alarma", ua.Variant(False, ua.VariantType.Boolean)
         )
         nodos_zonas[zona]["Mensaje_Alerta"] = await obj_zona.add_variable(
             idx, "Mensaje_Alerta", ua.Variant("Sin lecturas válidas", ua.VariantType.String)
@@ -65,7 +65,7 @@ async def main():
                 # Publicar datos globales
                 glob = resultado["Planta_Global"]
                 await nodos_global["Alarma_General"].write_value(
-                    ua.Variant(glob["Alarma_General"], ua.VariantType.Boolean)
+                    ua.Variant(not glob["Alarma_General"], ua.VariantType.Boolean)
                 )
                 await nodos_global["Zonas_En_Peligro"].write_value(
                     ua.Variant(glob["Zonas_En_Peligro"], ua.VariantType.Int32)
@@ -80,9 +80,20 @@ async def main():
                             # Si aún no hay datos (None), publicamos 0.0 para evitar error de tipo Double
                             val_num = round(valor, 2) if valor is not None else 0.0
                             await nodo.write_value(ua.Variant(val_num, ua.VariantType.Double))
+                        elif clave == "Estado_Alarma":
+                            estado_txt = str(valor).upper()
+                            if estado_txt == "SIN_DATOS":
+                                await nodo.write_value(
+                                    ua.DataValue(
+                                        ua.Variant(False, ua.VariantType.Boolean),
+                                        ua.StatusCode(ua.StatusCodes.BadNoCommunication),
+                                    )
+                                )
+                            else:
+                                es_normal = estado_txt == "NORMAL"
+                                await nodo.write_value(ua.Variant(es_normal, ua.VariantType.Boolean))
                         else:
                             await nodo.write_value(ua.Variant(str(valor), ua.VariantType.String))
-
                 await asyncio.sleep(2)
 
         except (asyncio.CancelledError, KeyboardInterrupt):
