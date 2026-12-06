@@ -2,6 +2,8 @@ import asyncio
 import sys
 from pathlib import Path
 
+ROOT_DIR = Path(__file__).resolve().parent.parent
+MW_DIR = Path(__file__).resolve().parent
 sys.path.append(str(Path(__file__).resolve().parent.parent))
 
 from asyncua import Server, ua
