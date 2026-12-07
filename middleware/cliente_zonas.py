@@ -10,6 +10,8 @@ sys.path.extend([str(ROOT_DIR), str(MW_DIR)])
 from asyncua import Client
 from config import ZONAS
 import logica_alarmas as la
+import logging
+logging.getLogger("asyncua").setLevel(logging.CRITICAL)
 
 
 def ahora():
