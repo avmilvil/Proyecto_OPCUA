@@ -3,8 +3,21 @@ import random
 from asyncua import Server, ua
 
 
+async def _obtener_o_crear_variable(server: Server, idx: int, node_id_num: int, nombre: str, valor_inicial):
+    node_id = ua.NodeId(node_id_num, idx)
+    nodo = server.get_node(node_id)
+    try:
+        await nodo.read_value()
+        return nodo
+    except Exception:
+        pass
+
+    # Si no existe aún en el AddressSpace, lo creamos bajo Objects con el NodeId numérico esperado
+    return await server.nodes.objects.add_variable(node_id, f"{idx}:{nombre}", valor_inicial)
+
+
 async def iniciar_servidor_zona(config: dict):
-    ## Plantilla base reutilizable para levantar cualquier servidor OPC UA de zona.
+    """Plantilla base reutilizable para levantar cualquier servidor OPC UA de zona."""
     server = Server()
     await server.init()
 
@@ -12,25 +25,36 @@ async def iniciar_servidor_zona(config: dict):
     server.set_endpoint(config["endpoint"])
     server.set_server_name(config["nombre_servidor"])
 
-    # 2. Carga dinámica del XML y obtención del índice de Namespace asignado
-    nodos_importados = await server.import_xml(config["ruta_xml"])
-    idx = await server.get_namespace_index(config["namespace_uri"])
-    print(f"[{config['nombre_servidor']}] XML cargado ({len(nodos_importados)} nodos) | Namespace: ns={idx}")
+    # 2. Registrar namespace de planta y preparar nodos de zona/sensores
+    idx = await server.register_namespace(config["namespace_uri"])
+    print(f"[{config['nombre_servidor']}] Namespace listo: {config['namespace_uri']} (ns={idx})")
 
-    # 3. Referencia a los nodos usando los NodeIds de la configuración
-    nodo_activa = server.get_node(f"ns={idx};i={config['nodo_activa']}")
-    nodos_sensores = {
-        nombre: {
-            "nodo": server.get_node(f"ns={idx};i={datos['node_id']}"),
+    nodo_activa = await _obtener_o_crear_variable(
+        server,
+        idx,
+        config["nodo_activa"],
+        "Zona_Activa",
+        ua.Variant(True, ua.VariantType.Boolean),
+    )
+
+    nodos_sensores = {}
+    for nombre, datos in config["sensores"].items():
+        nodo_sensor = await _obtener_o_crear_variable(
+            server,
+            idx,
+            datos["node_id"],
+            nombre,
+            ua.Variant(0.0, ua.VariantType.Double),
+        )
+        nodos_sensores[nombre] = {
+            "nodo": nodo_sensor,
             "min": datos["min"],
             "max": datos["max"],
         }
-        for nombre, datos in config["sensores"].items()
-    }
 
     intervalo = config.get("intervalo_segundos", 2)
 
-    # 4. Arranque del servidor, bucle de actualización y cierre limpio
+    # 3. Arranque del servidor, bucle de actualización y cierre limpio
     async with server:
         print(f"[{config['nombre_servidor']}] Escuchando en {config['endpoint']}")
         await nodo_activa.write_value(ua.Variant(True, ua.VariantType.Boolean))
@@ -50,6 +74,5 @@ async def iniciar_servidor_zona(config: dict):
             print(f"\n[{config['nombre_servidor']}] Deteniendo servidor...")
 
         finally:
-            # Cierre limpio: marcamos la zona como inactiva antes de apagar
             await nodo_activa.write_value(ua.Variant(False, ua.VariantType.Boolean))
             print(f"[{config['nombre_servidor']}] Zona_Activa = False. Servidor cerrado correctamente.")
