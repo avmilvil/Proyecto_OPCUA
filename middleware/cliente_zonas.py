@@ -7,6 +7,8 @@ sys.path.append(str(Path(__file__).resolve().parent.parent))
 from asyncua import Client
 from config import ZONAS
 import logica_alarmas as la
+import logging
+logging.getLogger("asyncua").setLevel(logging.CRITICAL)
 
 # Se ejecuta cada vez que cambia una variable evento DataChange
 class ManejadorZona:
@@ -48,7 +50,8 @@ async def conectar_zona(historial, nombre, cfg):
                     await client.check_connection()
         except Exception as e:
             la.vaciar_zona(historial, nombre)
-            print(f"[Middleware] {nombre} no disponible ({e}). Reintentando en 3 s...")
+            error = str(e) or type(e).__name__
+            print(f"[Middleware] {nombre} no disponible ({error}). Reintentando en 3 s...")
             await asyncio.sleep(3)
 
 #Pasa el historial 
