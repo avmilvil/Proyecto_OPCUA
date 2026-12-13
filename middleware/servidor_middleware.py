@@ -9,7 +9,6 @@ import logica_alarmas as la
 from cliente_zonas import iniciar_cliente
 
 async def main():
-    # 1. Crear el historial compartido entre Marley (cliente) y Emin (lógica)
     historial = la.crear_historial()
 
     # 2. Inicializar el servidor OPC UA del Middleware (puerto 4840)
