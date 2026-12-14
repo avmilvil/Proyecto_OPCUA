@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -10,40 +11,40 @@ sys.path.extend([str(ROOT_DIR), str(MW_DIR)])
 from asyncua import Client
 from config import ZONAS
 import logica_alarmas as la
-import logging
+
 logging.getLogger("asyncua").setLevel(logging.CRITICAL)
 
 
 def ahora():
     return datetime.now(timezone.utc).isoformat()
 
+
 def crear_estado_zonas():
-    # Inicializa la estructura de seguimiento de conexion y disponibilidad por zona
     return {
         nombre: {
-            "conectada": False, "activa": False, "ultima_actualizacion": None, "error": None,
+            "conectada": False,
+            "activa": False,
+            "ultima_actualizacion": None,
+            "error": None,
         }
         for nombre in ZONAS
     }
 
 
 def actualizar_estado(estado_zonas, zona, **cambios):
-    # Actualiza campos del estado de una zona y registra la hora del cambio
     estado_zonas[zona].update(cambios)
     estado_zonas[zona]["ultima_actualizacion"] = ahora()
 
+
 def formatear_error(exc):
-    # Formatea tipo y detalle de excepcion para facilitar el diagnostico de fallos
     detalle = str(exc).strip()
-    if detalle:
-        return f"{type(exc).__name__}: {detalle}"
-    return type(exc).__name__
+    return f"{type(exc).__name__}: {detalle}" if detalle else type(exc).__name__
 
 
 class ManejadorZona:
-    # Gestiona las notificaciones DataChange recibidas desde un servidor de zona
-    def __init__(self, historial, zona, nombres_por_nodeid, estado_zonas):
+    def __init__(self, historial, alarmas, zona, nombres_por_nodeid, estado_zonas):
         self.historial = historial
+        self.alarmas = alarmas
         self.zona = zona
         self.nombres = nombres_por_nodeid
         self.estado_zonas = estado_zonas
@@ -59,22 +60,22 @@ class ManejadorZona:
             activa = bool(val)
             actualizar_estado(self.estado_zonas, self.zona, activa=activa)
             if not activa:
-                la.vaciar_zona(self.historial, self.zona)
+                la.vaciar_zona(self.historial, self.zona, self.alarmas)
                 print(f"[Middleware] {self.zona} | Zona_Activa=False (historial vaciado)")
             else:
                 print(f"[Middleware] {self.zona} | Zona_Activa=True")
             return
 
-        # Ignora lecturas de sensores si la zona no esta operativa
         if not self.estado_zonas[self.zona]["activa"]:
             return
 
-        la.registrar_lectura(self.historial, self.zona, variable, val)
+        evento = la.procesar_lectura(self.historial, self.alarmas, self.zona, variable, val)
         print(f"[Middleware] {self.zona} | {variable} = {val}")
+        if evento is not None:
+            print(f"[Middleware][EVENTO] {evento['ConditionName']} -> {evento['Message']}")
 
 
-async def conectar_zona(historial, nombre, cfg, estado_zonas):
-    # Mantiene la conexion, suscripcion y supervision de una zona de forma independiente
+async def conectar_zona(historial, alarmas, nombre, cfg, estado_zonas):
     puerto = cfg["endpoint"].split(":")[2].strip("/")
     url = f"opc.tcp://localhost:{puerto}/"
 
@@ -90,13 +91,13 @@ async def conectar_zona(historial, nombre, cfg, estado_zonas):
                 activa_inicial = bool(await nodo_activa.read_value())
 
                 if not activa_inicial:
-                    la.vaciar_zona(historial, nombre)
+                    la.vaciar_zona(historial, nombre, alarmas)
 
                 actualizar_estado(
                     estado_zonas, nombre, conectada=True, activa=activa_inicial, error=None
                 )
 
-                manejador = ManejadorZona(historial, nombre, nodos, estado_zonas)
+                manejador = ManejadorZona(historial, alarmas, nombre, nodos, estado_zonas)
                 sub = await client.create_subscription(500, manejador)
                 for node_id in nodos:
                     await sub.subscribe_data_change(client.get_node(f"ns={idx};i={node_id}"))
@@ -110,7 +111,7 @@ async def conectar_zona(historial, nombre, cfg, estado_zonas):
 
                     if not activa:
                         if estado_zonas[nombre]["activa"]:
-                            la.vaciar_zona(historial, nombre)
+                            la.vaciar_zona(historial, nombre, alarmas)
                         actualizar_estado(
                             estado_zonas, nombre, conectada=True, activa=False, error=None
                         )
@@ -121,46 +122,46 @@ async def conectar_zona(historial, nombre, cfg, estado_zonas):
 
         except Exception as e:
             detalle_error = formatear_error(e)
-            la.vaciar_zona(historial, nombre)
+            la.vaciar_zona(historial, nombre, alarmas)
             actualizar_estado(
                 estado_zonas, nombre, conectada=False, activa=False, error=detalle_error
             )
-            print(
-                f"[Middleware] {nombre} no disponible ({detalle_error}). Reintentando en 3 s..."
-            )
+            print(f"[Middleware] {nombre} no disponible ({detalle_error}). Reintentando en 3 s...")
             await asyncio.sleep(3)
 
 
-async def iniciar_cliente(historial, estado_zonas=None):
-    # Ejecuta en paralelo la tarea de conexion para todas las zonas configuradas
+async def iniciar_cliente(historial, estado_zonas=None, alarmas=None):
     if estado_zonas is None:
         estado_zonas = crear_estado_zonas()
+    if alarmas is None:
+        alarmas = la.crear_alarmas()
+
     await asyncio.gather(
-        *(conectar_zona(historial, n, c, estado_zonas) for n, c in ZONAS.items())
+        *(conectar_zona(historial, alarmas, n, c, estado_zonas) for n, c in ZONAS.items())
     )
 
 
 async def main():
-    # Permite ejecutar el cliente de forma aislada mostrando estados y alarmas por consola
     historial = la.crear_historial()
+    alarmas = la.crear_alarmas()
     estado_zonas = crear_estado_zonas()
 
     async def mostrar():
         while True:
             await asyncio.sleep(6)
-            r = la.calcular(historial)
+            r = la.calcular(historial, alarmas)
             print("\n[Middleware] Estado de zonas:")
             for zona, estado in estado_zonas.items():
                 print(
                     f"  {zona}: Conectada={estado['conectada']} | "
                     f"Activa={estado['activa']} | Error={estado['error']}"
                 )
-            print("[Middleware] Resultado de alarmas:")
+            print("[Middleware] Alarmas activas por zona:")
             for zona in ZONAS:
-                print(f"  {zona}: {r[zona]['Estado_Alarma']} | {r[zona]['Mensaje_Alerta']}")
+                print(f"  {zona}: {r[zona]['Alarmas_Activas']}")
             print(f"  Planta_Global: {r['Planta_Global']}\n")
 
-    await asyncio.gather(iniciar_cliente(historial, estado_zonas), mostrar())
+    await asyncio.gather(iniciar_cliente(historial, estado_zonas, alarmas), mostrar())
 
 
 if __name__ == "__main__":

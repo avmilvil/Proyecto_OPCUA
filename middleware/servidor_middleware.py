@@ -1,98 +1,134 @@
 import asyncio
 import sys
+from datetime import timedelta
 from pathlib import Path
 
-sys.path.append(str(Path(__file__).resolve().parent.parent))
+ROOT_DIR = Path(__file__).resolve().parent.parent
+MW_DIR = Path(__file__).resolve().parent
+sys.path.extend([str(ROOT_DIR), str(MW_DIR)])
 
 from asyncua import Server, ua
+from config import MIDDLEWARE, ZONAS
 import logica_alarmas as la
-from cliente_zonas import iniciar_cliente
+from cliente_zonas import crear_estado_zonas, iniciar_cliente
+
+PADIM_STUB_XML = """<?xml version="1.0" encoding="utf-8"?>
+<UANodeSet xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+           xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+           xmlns:uax="http://opcfoundation.org/UA/2008/02/Types.xsd"
+           xmlns="http://opcfoundation.org/UA/2011/03/UANodeSet.xsd">
+  <NamespaceUris>
+    <Uri>http://opcfoundation.org/UA/PADIM/</Uri>
+  </NamespaceUris>
+  <Models>
+    <Model ModelUri="http://opcfoundation.org/UA/PADIM/" Version="1.02.0" PublicationDate="2025-11-10T00:00:00Z">
+      <RequiredModel ModelUri="http://opcfoundation.org/UA/" Version="1.05.03" PublicationDate="2023-12-15T00:00:00Z" />
+    </Model>
+  </Models>
+  <UAObjectType NodeId="ns=1;i=1021" BrowseName="1:SignalSetType">
+    <DisplayName>SignalSetType</DisplayName>
+    <References>
+      <Reference ReferenceType="i=45" IsForward="false">i=58</Reference>
+    </References>
+  </UAObjectType>
+  <UAObjectType NodeId="ns=1;i=1022" BrowseName="1:AnalogSignalType">
+    <DisplayName>AnalogSignalType</DisplayName>
+    <References>
+      <Reference ReferenceType="i=45" IsForward="false">i=58</Reference>
+    </References>
+  </UAObjectType>
+  <UAVariableType NodeId="ns=1;i=1111" BrowseName="1:AnalogSignalVariableType" DataType="i=26">
+    <DisplayName>AnalogSignalVariableType</DisplayName>
+    <References>
+      <Reference ReferenceType="i=45" IsForward="false">i=63</Reference>
+    </References>
+  </UAVariableType>
+</UANodeSet>
+"""
+
+
+async def emitir_evento(server: Server, ns_idx: int, zona_id: int, sensor_id: int, evento: dict):
+    nodo_zona = server.get_node(ua.NodeId(zona_id, ns_idx))
+    nodo_sensor = server.get_node(ua.NodeId(sensor_id, ns_idx))
+
+    evgen = await server.get_event_generator(
+        ua.ObjectIds.ExclusiveLimitAlarmType,
+        emitting_node=nodo_zona,
+    )
+    evgen.event.SourceName = evento["SourceName"]
+    evgen.event.SourceNode = nodo_sensor.nodeid
+    evgen.event.Message = ua.LocalizedText(evento["Message"])
+    evgen.event.Severity = evento["Severity"]
+    await evgen.trigger()
+
 
 async def main():
     historial = la.crear_historial()
+    alarmas = la.crear_alarmas()
+    estado_zonas = crear_estado_zonas()
 
-    # 2. Inicializar el servidor OPC UA del Middleware (puerto 4840)
     server = Server()
     await server.init()
-    server.set_endpoint("opc.tcp://0.0.0.0:4840/")
-    server.set_server_name("Middleware_Planta_Pegatron")
+    server.set_endpoint(MIDDLEWARE["endpoint"])
+    server.set_server_name(MIDDLEWARE["nombre_servidor"])
 
-    idx = await server.register_namespace("http://pegatron.com/planta")
+    await server.import_xml(xmlstring=PADIM_STUB_XML)
+    nodos_xml = await server.import_xml(MIDDLEWARE["ruta_xml"])
+    ns_idx = await server.get_namespace_index(MIDDLEWARE["namespace_uri"])
+    print(f"[Middleware] XML cargado ({len(nodos_xml)} nodos) | ns={ns_idx}")
 
-    # 3. Crear la jerarquía de nodos bajo Objects/Planta_Pegatron
-    planta = await server.nodes.objects.add_object(idx, "Planta_Pegatron")
-
-    # Nodos globales
-    obj_global = await planta.add_object(idx, "Planta_Global")
-    nodos_global = {
-        "Alarma_General": await obj_global.add_variable(
-            idx, "Alarma_General", ua.Variant(True, ua.VariantType.Boolean)
-        ),
-        "Zonas_En_Peligro": await obj_global.add_variable(
-            idx, "Zonas_En_Peligro", ua.Variant(0, ua.VariantType.Int32)
-        ),
+    nodos_senal = {
+        zona: {
+            var: server.get_node(ua.NodeId(datos["node_id"], ns_idx))
+            for var, datos in cfg["sensores"].items()
+        }
+        for zona, cfg in ZONAS.items()
     }
 
-    # Nodos por cada zona (generados dinámicamente desde UMBRALES)
-    nodos_zonas = {}
-    for zona, variables in la.UMBRALES.items():
-        obj_zona = await planta.add_object(idx, zona)
-        nodos_zonas[zona] = {}
-
-        for var in variables:
-            nombre_media = f"{var}_Media"
-            nodos_zonas[zona][nombre_media] = await obj_zona.add_variable(
-                idx, nombre_media, ua.Variant(0.0, ua.VariantType.Double)
-            )
-
-        nodos_zonas[zona]["Estado_Alarma"] = await obj_zona.add_variable(
-            idx, "Estado_Alarma", ua.Variant(False, ua.VariantType.Boolean)
-        )
-        nodos_zonas[zona]["Mensaje_Alerta"] = await obj_zona.add_variable(
-            idx, "Mensaje_Alerta", ua.Variant("Sin lecturas válidas", ua.VariantType.String)
-        )
-
-    # 4. Arrancar servidor + cliente de zonas en paralelo
     async with server:
-        print(f"[Middleware] Servidor Planta_Pegatron escuchando en opc.tcp://0.0.0.0:4840/ (ns={idx})")
-        tarea_cliente = asyncio.create_task(iniciar_cliente(historial))
+        for zona_vars in nodos_senal.values():
+            for nodo_var in zona_vars.values():
+                await server.historize_node_data_change(
+                    nodo_var, period=timedelta(hours=1), count=500
+                )
+
+        print(f"[Middleware] Escuchando en {MIDDLEWARE['endpoint']} (Historico activo)")
+        tarea_cliente = asyncio.create_task(
+            iniciar_cliente(historial, estado_zonas, alarmas)
+        )
 
         try:
             while True:
-                resultado = la.calcular(historial)
+                for zona, cfg in ZONAS.items():
+                    for var, datos in cfg["sensores"].items():
+                        media = la.calcular_media(historial[zona][var])
+                        evento = la.evaluar_alarma(alarmas, zona, var, media)
+                        if evento is not None:
+                            await emitir_evento(
+                                server, ns_idx, cfg["nodo_zona"], datos["node_id"], evento
+                            )
+                            print(f"[Middleware][EVENTO] {evento['ConditionName']} -> {evento['Message']}")
 
-                # Publicar datos globales
-                glob = resultado["Planta_Global"]
-                await nodos_global["Alarma_General"].write_value(
-                    ua.Variant(not glob["Alarma_General"], ua.VariantType.Boolean)
-                )
-                await nodos_global["Zonas_En_Peligro"].write_value(
-                    ua.Variant(glob["Zonas_En_Peligro"], ua.VariantType.Int32)
-                )
-
-                # Publicar datos de cada zona
-                for zona, datos in nodos_zonas.items():
-                    res_zona = resultado[zona]
-                    for clave, nodo in datos.items():
-                        valor = res_zona[clave]
-                        if clave.endswith("_Media"):
-                            # Si aún no hay datos (None), publicamos 0.0 para evitar error de tipo Double
-                            val_num = round(valor, 2) if valor is not None else 0.0
-                            await nodo.write_value(ua.Variant(val_num, ua.VariantType.Double))
-                        elif clave == "Estado_Alarma":
-                            estado_txt = str(valor).upper()
-                            if estado_txt == "SIN_DATOS":
-                                await nodo.write_value(
-                                    ua.DataValue(
-                                        ua.Variant(False, ua.VariantType.Boolean),
-                                        ua.StatusCode(ua.StatusCodes.BadNoCommunication),
-                                    )
+                        nodo_var = nodos_senal[zona][var]
+                        if media is None:
+                            await nodo_var.write_value(
+                                ua.DataValue(
+                                    ua.Variant(0.0, ua.VariantType.Double),
+                                    ua.StatusCode(ua.StatusCodes.BadNoCommunication),
                                 )
-                            else:
-                                es_normal = estado_txt == "NORMAL"
-                                await nodo.write_value(ua.Variant(es_normal, ua.VariantType.Boolean))
+                            )
                         else:
-                            await nodo.write_value(ua.Variant(str(valor), ua.VariantType.String))
+                            media_redondeada = round(float(media), 2)
+                            await nodo_var.write_value(
+                                ua.Variant(media_redondeada, ua.VariantType.Double)
+                            )
+
+                resumen = la.calcular(historial, alarmas)
+                glob = resumen["Planta_Global"]
+                print(
+                    f"[Middleware] Alarma_General={glob['Alarma_General']} | "
+                    f"Zonas_En_Peligro={glob['Zonas_En_Peligro']}"
+                )
                 await asyncio.sleep(2)
 
         except (asyncio.CancelledError, KeyboardInterrupt):

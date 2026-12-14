@@ -1,23 +1,61 @@
 import asyncio
 import random
+import sys
+from pathlib import Path
+
+sys.path.append(str(Path(__file__).resolve().parent.parent))
+
 from asyncua import Server, ua
+
+PADIM_STUB_XML = """<?xml version="1.0" encoding="utf-8"?>
+<UANodeSet xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+           xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+           xmlns:uax="http://opcfoundation.org/UA/2008/02/Types.xsd"
+           xmlns="http://opcfoundation.org/UA/2011/03/UANodeSet.xsd">
+  <NamespaceUris>
+    <Uri>http://opcfoundation.org/UA/PADIM/</Uri>
+  </NamespaceUris>
+  <Models>
+    <Model ModelUri="http://opcfoundation.org/UA/PADIM/" Version="1.02.0" PublicationDate="2025-11-10T00:00:00Z">
+      <RequiredModel ModelUri="http://opcfoundation.org/UA/" Version="1.05.03" PublicationDate="2023-12-15T00:00:00Z" />
+    </Model>
+  </Models>
+  <UAObjectType NodeId="ns=1;i=1021" BrowseName="1:SignalSetType">
+    <DisplayName>SignalSetType</DisplayName>
+    <References>
+      <Reference ReferenceType="i=45" IsForward="false">i=58</Reference>
+    </References>
+  </UAObjectType>
+  <UAObjectType NodeId="ns=1;i=1022" BrowseName="1:AnalogSignalType">
+    <DisplayName>AnalogSignalType</DisplayName>
+    <References>
+      <Reference ReferenceType="i=45" IsForward="false">i=58</Reference>
+    </References>
+  </UAObjectType>
+  <UAVariableType NodeId="ns=1;i=1111" BrowseName="1:AnalogSignalVariableType" DataType="i=26">
+    <DisplayName>AnalogSignalVariableType</DisplayName>
+    <References>
+      <Reference ReferenceType="i=45" IsForward="false">i=63</Reference>
+    </References>
+  </UAVariableType>
+</UANodeSet>
+"""
 
 
 async def iniciar_servidor_zona(config: dict):
-    ## Plantilla base reutilizable para levantar cualquier servidor OPC UA de zona.
     server = Server()
     await server.init()
 
-    # 1. Configuración del endpoint y nombre del servidor
     server.set_endpoint(config["endpoint"])
     server.set_server_name(config["nombre_servidor"])
 
-    # 2. Carga dinámica del XML y obtención del índice de Namespace asignado
+    # Carga primero el stub de PA-DIM para evitar exigir DI/IRDI o fechas posteriores a la de asyncua
+    await server.import_xml(xmlstring=PADIM_STUB_XML)
+
     nodos_importados = await server.import_xml(config["ruta_xml"])
     idx = await server.get_namespace_index(config["namespace_uri"])
-    print(f"[{config['nombre_servidor']}] XML cargado ({len(nodos_importados)} nodos) | Namespace: ns={idx}")
+    print(f"[{config['nombre_servidor']}] XML cargado ({len(nodos_importados)} nodos) | ns={idx}")
 
-    # 3. Referencia a los nodos usando los NodeIds de la configuración
     nodo_activa = server.get_node(f"ns={idx};i={config['nodo_activa']}")
     nodos_sensores = {
         nombre: {
@@ -30,7 +68,6 @@ async def iniciar_servidor_zona(config: dict):
 
     intervalo = config.get("intervalo_segundos", 2)
 
-    # 4. Arranque del servidor, bucle de actualización y cierre limpio
     async with server:
         print(f"[{config['nombre_servidor']}] Escuchando en {config['endpoint']}")
         await nodo_activa.write_value(ua.Variant(True, ua.VariantType.Boolean))
@@ -48,8 +85,6 @@ async def iniciar_servidor_zona(config: dict):
 
         except (asyncio.CancelledError, KeyboardInterrupt):
             print(f"\n[{config['nombre_servidor']}] Deteniendo servidor...")
-
         finally:
-            # Cierre limpio: marcamos la zona como inactiva antes de apagar
             await nodo_activa.write_value(ua.Variant(False, ua.VariantType.Boolean))
-            print(f"[{config['nombre_servidor']}] Zona_Activa = False. Servidor cerrado correctamente.")
+            print(f"[{config['nombre_servidor']}] Zona_Activa = False.")
