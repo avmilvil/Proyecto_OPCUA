@@ -1,15 +1,16 @@
-
-#Las últimas lecturas entran en la media
+# las últimas lecturas que entran en media
 N_LECTURAS = 5
+SEVERIDAD = 700
+
 
 UMBRALES = {
     "Zona1_Soldadura_SMT": {
         "Temperatura_SMT": {"min": 12.0, "max": 35.0, "unidad": "°C"},
-        "Gases_Flux": {"min": None, "max": 1500.0, "unidad": "ppm"},
+        "Gases_Flux": {"min": 0.0, "max": 1500.0, "unidad": "ppm"},
     },
     "Zona2_Almacen_MSD": {
         "Humedad_Almacen": {"min": 20.0, "max": 60.0, "unidad": "%"},
-        "Polvo_PM": {"min": None, "max": 40.0, "unidad": "µg/m³"},
+        "Polvo_PM": {"min": 0.0, "max": 40.0, "unidad": "µg/m³"},
     },
     "Zona3_Sala_Testing": {
         "Temperatura_Testing": {"min": 15.0, "max": 28.0, "unidad": "°C"},
@@ -17,9 +18,7 @@ UMBRALES = {
     },
 }
 
-
-
-# Lista de lecturas por cada variable de cada zona
+#estructura vacía de lecturas por zona y variable.
 def crear_historial():
     historial = {}
     for zona in UMBRALES:
@@ -40,9 +39,11 @@ def registrar_lectura(historial, zona, variable, valor):
         lista.pop(0)
     return True
 
-def vaciar_zona(historial, zona):
+def vaciar_zona(historial, zona, alarmas=None):
     for variable in historial[zona]:
         historial[zona][variable] = []
+        if alarmas is not None:
+            alarmas[zona][variable] = None
 
 # MEDIA MÓVIL
 def calcular_media(lista):
@@ -50,52 +51,76 @@ def calcular_media(lista):
         return None
     return sum(lista) / len(lista)
 
+# Inicializa el estado de alarmas de todas las variables a None
+def crear_alarmas():
+    alarmas = {}
+    for zona in UMBRALES:
+        alarmas[zona] = {}
+        for variable in UMBRALES[zona]:
+            alarmas[zona][variable] = None
+    return alarmas
 
-# ALARMAS DE UNA ZONA
-def evaluar_zona(zona, medias):
-    avisos = []
-    hay_datos = False
+def comprobar_limites(zona, variable, valor):
+    limites = UMBRALES[zona][variable]
+    if limites["max"] is not None and valor > limites["max"]:
+        return "High"
+    if limites["min"] is not None and valor < limites["min"]:
+        return "Low"
+    return None
 
-    for variable in UMBRALES[zona]:
-        media = medias[variable]
-        if media is None:
-            continue
-        hay_datos = True
+# Genera un evento OPC UA solo cuando cambia el estado de la alarma.
+def evaluar_alarma(alarmas, zona, variable, valor):
+    if valor is None:
+        return None
 
-        limites = UMBRALES[zona][variable]
-        unidad = limites["unidad"]
-        if limites["max"] is not None and media > limites["max"]:
-            avisos.append(f"{variable} alta: {media:.1f} {unidad} (límite {limites['max']} {unidad})")
-        elif limites["min"] is not None and media < limites["min"]:
-            avisos.append(f"{variable} baja: {media:.1f} {unidad} (límite {limites['min']} {unidad})")
+    anterior = alarmas[zona][variable]
+    nuevo = comprobar_limites(zona, variable, valor)
+    if nuevo == anterior:
+        return None
+    alarmas[zona][variable] = nuevo
 
-    if not hay_datos:
-        return "SIN_DATOS", "Sin lecturas válidas"
-    if len(avisos) > 0:
-        return "PELIGRO", "; ".join(avisos)
-    return "NORMAL", "Todo normal"
+    unidad = UMBRALES[zona][variable]["unidad"]
+    if nuevo == "High":
+        limite = UMBRALES[zona][variable]["max"]
+        mensaje = f"{variable} alta: {valor:.1f} {unidad} (límite {limite} {unidad})"
+    elif nuevo == "Low":
+        limite = UMBRALES[zona][variable]["min"]
+        mensaje = f"{variable} baja: {valor:.1f} {unidad} (límite {limite} {unidad})"
+    else:
+        mensaje = f"{variable} vuelve a la normalidad: {valor:.1f} {unidad}"
 
+    return {
+        "SourceName": zona,
+        "ConditionName": "Alarma_" + variable,
+        "ActiveState":  nuevo is not None,
+        "LimitState": nuevo,
+        "Severity": SEVERIDAD,
+        "Message": mensaje,
+    }
 
+# Registra la lectura y evalúa la alarma sobre la media o el valor directo.
+def procesar_lectura(historial, alarmas, zona, variable, valor):
+    if not registrar_lectura(historial, zona, variable, valor):
+        return None
 
-#RESULTADO COMPLETO
-def calcular(historial):
+    media = calcular_media(historial[zona][variable])
+    return evaluar_alarma(alarmas, zona, variable, media)
+
+# RESULTADO COMPLETO 
+def calcular(historial, alarmas):
     resultado = {}
     zonas_en_peligro = 0
 
     for zona in UMBRALES:
-        medias = {}
-        for variable in UMBRALES[zona]:
-            medias[variable] = calcular_media(historial[zona][variable])
-
-        estado, mensaje = evaluar_zona(zona, medias)
-
         resultado[zona] = {}
-        for variable in medias:
-            resultado[zona][variable + "_Media"] = medias[variable]
-        resultado[zona]["Estado_Alarma"] = estado
-        resultado[zona]["Mensaje_Alerta"] = mensaje
+        activas = []
+        for variable in UMBRALES[zona]:
+            resultado[zona][variable + "_Media"] = calcular_media(historial[zona][variable])
+            if alarmas[zona][variable] is not None:
+                activas.append("Alarma_" + variable)
+        resultado[zona]["Alarmas_Activas"] = activas
 
-        if estado == "PELIGRO":
+        if len(activas) > 0:
             zonas_en_peligro = zonas_en_peligro + 1
 
     resultado["Planta_Global"] = {
