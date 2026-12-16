@@ -1,0 +1,632 @@
+<!DOCTYPE html><html lang="es"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Control Ambiental · Planta Pegatron</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'warm-stone': '#E5E3DD',
+        'silver-whisper': '#BDBDBD',
+        'nieve-eterna': '#FFFFFF',
+        'warm-linen': '#E6E1D1',
+        'apricot-accent': '#F4995D',
+        'shadow-whisper': '#010101',
+        'coral-orange': '#FF6336',
+        'burnt-terracotta': '#BF5024',
+        'slate-canvas': '#0B1011',
+        'status-normal': '#22C55E',
+        'status-warning': '#F4995D',
+        'status-alarm': '#EF4444',
+        'status-offline': '#6B7280',
+        'light-error': '#BA1A1A',
+        'light-on-surface-variant': '#4A4842',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Urbanist"', 'sans-serif'],
+        'headline': ['"Urbanist"', 'sans-serif'],
+        'title': ['"Urbanist"', 'sans-serif'],
+        'body': ['"Encode Sans"', 'sans-serif'],
+        'label': ['"Encode Sans"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'body-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-md': ['11px', { lineHeight: '14px', letterSpacing: '0.4px', fontWeight: '600' }],
+        'label-sm': ['10px', { lineHeight: '12px', letterSpacing: '0.5px', fontWeight: '600' }],
+        'mono-lg': ['20px', { lineHeight: '24px', letterSpacing: '-0.2px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+      },
+    },
+  },
+};
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Encode+Sans:wght@400;600&family=Source+Code+Pro:wght@500;600&family=Urbanist:wght@600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+    @keyframes hmiPulse {
+      0%, 100% { transform: scale(1); opacity: 0.85; }
+      50% { transform: scale(1.45); opacity: 0.25; }
+    }
+    .pin-pulse-ring {
+      animation: hmiPulse 1.8s cubic-bezier(0.2, 0, 0, 1) infinite;
+      transform-box: fill-box;
+      transform-origin: center;
+    }
+  </style>
+</head>
+<body class="bg-warm-stone text-shadow-whisper font-body antialiased selection:bg-coral-orange selection:text-nieve-eterna">
+
+  <div class="min-h-screen flex flex-col bg-warm-stone">
+
+    <!-- 1. TOP HEADER BAR: TITLE, GLOBAL PLANT STATUS & 3 ZONE STATUS PILLS -->
+    <header class="bg-nieve-eterna border-b border-silver-whisper px-gutter-lg py-gutter-md z-30">
+      <div class="flex flex-wrap items-center justify-between gap-gutter-md">
+
+        <!-- Title -->
+        <div class="flex items-center gap-gutter-md">
+          <div class="w-9 h-9 rounded bg-coral-orange/15 border border-coral-orange flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-burnt-terracotta text-headline-md" aria-hidden="true">sensors</span>
+          </div>
+          <h1 class="font-headline text-headline-lg text-shadow-whisper leading-tight">Control Ambiental · Planta Pegatron</h1>
+        </div>
+
+        <!-- Global Plant Status Pill + 3 Zone Status Pills -->
+        <div class="flex flex-wrap items-center gap-gutter-sm">
+
+          <!-- Global Plant Status Pill (Alarma_General) -->
+          <button type="button" id="Alarma_General" data-opcua-node="i=3" class="inline-flex items-center gap-gutter-sm px-gutter-md py-1.5 rounded-full bg-status-offline/15 border-2 border-status-offline text-light-on-surface-variant transition-colors duration-state-change">
+            <span id="global-status-dot" class="w-3 h-3 rounded-full bg-status-offline" aria-hidden="true"></span>
+            <span id="global-status-text" class="font-headline text-label-lg tracking-wide">Estado General Planta: DESCONECTADO</span>
+          </button>
+
+          <!-- Zona 1 Pill (Estado_Alarma) -->
+          <button type="button" id="Estado_Alarma" data-opcua-node="i=8" onclick="PegatronHMI.toggleZoneHighlight(1)" class="inline-flex items-center gap-gutter-xs px-gutter-md py-1.5 rounded-full bg-warm-stone/60 border border-silver-whisper text-shadow-whisper hover:border-coral-orange transition-colors duration-state-change">
+            <span id="pill-z1-dot" class="w-2.5 h-2.5 rounded-full bg-status-offline" aria-hidden="true"></span>
+            <span class="font-body text-label-md text-light-on-surface-variant">Zona 1 · Soldadura SMT:</span>
+            <span id="pill-z1-text" class="font-headline text-label-md text-light-on-surface-variant">DESCONECTADO</span>
+          </button>
+
+          <!-- Zona 2 Pill (Estado_Alarma_2) -->
+          <button type="button" id="Estado_Alarma_2" data-opcua-node="i=13" onclick="PegatronHMI.toggleZoneHighlight(2)" class="inline-flex items-center gap-gutter-xs px-gutter-md py-1.5 rounded-full bg-warm-stone/60 border border-silver-whisper text-shadow-whisper hover:border-coral-orange transition-colors duration-state-change">
+            <span id="pill-z2-dot" class="w-2.5 h-2.5 rounded-full bg-status-offline" aria-hidden="true"></span>
+            <span class="font-body text-label-md text-light-on-surface-variant">Zona 2 · Almacén MSD:</span>
+            <span id="pill-z2-text" class="font-headline text-label-md text-light-on-surface-variant">DESCONECTADO</span>
+          </button>
+
+          <!-- Zona 3 Pill (Estado_Alarma_3) -->
+          <button type="button" id="Estado_Alarma_3" data-opcua-node="i=18" onclick="PegatronHMI.toggleZoneHighlight(3)" class="inline-flex items-center gap-gutter-xs px-gutter-md py-1.5 rounded-full bg-warm-stone/60 border border-silver-whisper text-shadow-whisper hover:border-coral-orange transition-colors duration-state-change">
+            <span id="pill-z3-dot" class="w-2.5 h-2.5 rounded-full bg-status-offline" aria-hidden="true"></span>
+            <span class="font-body text-label-md text-light-on-surface-variant">Zona 3 · Sala de Testing:</span>
+            <span id="pill-z3-text" class="font-headline text-label-md text-light-on-surface-variant">DESCONECTADO</span>
+          </button>
+
+        </div>
+      </div>
+    </header>
+
+    <main class="flex-1 flex flex-col gap-gutter-md p-gutter-lg">
+
+      <!-- 2. MAIN VISUAL AREA: THE 3 PLANT ZONES (TOP-DOWN ISOMETRIC VIEW) -->
+      <section aria-label="Mapa isométrico de 3 zonas de Planta Pegatron" class="rounded-md bg-nieve-eterna border border-silver-whisper overflow-hidden">
+
+        <!-- Isometric 3-Zone Visual with Environmental Sensor Markers -->
+        <div class="relative w-full h-72 bg-nieve-eterna overflow-hidden">
+          <img src="./planta_pegatron.jpg" alt="Planta Pegatron" class="w-full h-full object-cover">
+
+          <!-- Clickable 3-Zone Overlay with Sensor Markers -->
+          <div class="absolute inset-0 grid grid-cols-3">
+            <button type="button" id="zone-map-1" onclick="PegatronHMI.toggleZoneHighlight(1)" aria-label="Resaltar gráficas Zona 1 Soldadura SMT" class="relative flex items-center justify-center border-r border-silver-whisper/40 hover:bg-coral-orange/5 transition-colors duration-state-change focus-visible:outline-none">
+              <span class="relative flex items-center justify-center">
+                <span id="pin-z1-ring" class="hidden absolute -inset-2.5 rounded-full bg-status-offline/30"></span>
+                <span id="pin-z1-dot" class="relative flex items-center justify-center w-8 h-8 rounded-full bg-status-offline text-nieve-eterna border-2 border-nieve-eterna">
+                  <span class="material-symbols-outlined text-body-md" aria-hidden="true">grain</span>
+                </span>
+              </span>
+            </button>
+
+            <button type="button" id="zone-map-2" onclick="PegatronHMI.toggleZoneHighlight(2)" aria-label="Resaltar gráficas Zona 2 Almacén MSD" class="relative flex items-center justify-center border-r border-silver-whisper/40 hover:bg-coral-orange/5 transition-colors duration-state-change focus-visible:outline-none">
+              <span class="relative flex items-center justify-center">
+                <span id="pin-z2-ring" class="hidden absolute -inset-2.5 rounded-full bg-status-offline/30"></span>
+                <span id="pin-z2-dot" class="relative flex items-center justify-center w-8 h-8 rounded-full bg-status-offline text-nieve-eterna border-2 border-nieve-eterna">
+                  <span class="material-symbols-outlined text-body-md" aria-hidden="true">water_drop</span>
+                </span>
+              </span>
+            </button>
+
+            <button type="button" id="zone-map-3" onclick="PegatronHMI.toggleZoneHighlight(3)" aria-label="Resaltar gráficas Zona 3 Sala de Testing" class="relative flex items-center justify-center hover:bg-coral-orange/5 transition-colors duration-state-change focus-visible:outline-none">
+              <span class="relative flex items-center justify-center">
+                <span id="pin-z3-ring" class="hidden absolute -inset-2.5 rounded-full bg-status-offline/30"></span>
+                <span id="pin-z3-dot" class="relative flex items-center justify-center w-8 h-8 rounded-full bg-status-offline text-nieve-eterna border-2 border-nieve-eterna">
+                  <span class="material-symbols-outlined text-body-md" aria-hidden="true">sensors</span>
+                </span>
+              </span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 3 Zone Status Badges & Monitored Sensor Names -->
+        <div class="grid grid-cols-1 md:grid-cols-3 border-t border-silver-whisper bg-warm-linen/70">
+
+          <!-- Zone 1 Badge -->
+          <button type="button" id="zone-badge-1" onclick="PegatronHMI.toggleZoneHighlight(1)" class="text-left p-gutter-md flex items-center justify-between gap-gutter-sm border-b md:border-b-0 md:border-r border-silver-whisper hover:bg-nieve-eterna/70 transition-colors duration-state-change">
+            <div class="min-w-0">
+              <h2 class="font-headline text-title-md text-shadow-whisper">Zona 1 · Soldadura SMT</h2>
+              <p class="font-body text-body-sm text-light-on-surface-variant">Temperatura SMT · Gases Flux</p>
+            </div>
+            <span id="badge-z1-pill" class="inline-flex items-center gap-1.5 px-gutter-sm py-1 rounded-full bg-status-offline/15 border border-status-offline text-light-on-surface-variant shrink-0">
+              <span id="badge-z1-dot" class="w-2 h-2 rounded-full bg-status-offline" aria-hidden="true"></span>
+              <span id="badge-z1-text" class="font-headline text-label-sm">DESCONECTADO</span>
+            </span>
+          </button>
+
+          <!-- Zone 2 Badge -->
+          <button type="button" id="zone-badge-2" onclick="PegatronHMI.toggleZoneHighlight(2)" class="text-left p-gutter-md flex items-center justify-between gap-gutter-sm border-b md:border-b-0 md:border-r border-silver-whisper hover:bg-nieve-eterna/70 transition-colors duration-state-change">
+            <div class="min-w-0">
+              <h2 class="font-headline text-title-md text-shadow-whisper">Zona 2 · Almacén MSD</h2>
+              <p class="font-body text-body-sm text-light-on-surface-variant">Humedad Almacén · Polvo PM</p>
+            </div>
+            <span id="badge-z2-pill" class="inline-flex items-center gap-1.5 px-gutter-sm py-1 rounded-full bg-status-offline/15 border border-status-offline text-light-on-surface-variant shrink-0">
+              <span id="badge-z2-dot" class="w-2 h-2 rounded-full bg-status-offline" aria-hidden="true"></span>
+              <span id="badge-z2-text" class="font-headline text-label-sm">DESCONECTADO</span>
+            </span>
+          </button>
+
+          <!-- Zone 3 Badge -->
+          <button type="button" id="zone-badge-3" onclick="PegatronHMI.toggleZoneHighlight(3)" class="text-left p-gutter-md flex items-center justify-between gap-gutter-sm hover:bg-nieve-eterna/70 transition-colors duration-state-change">
+            <div class="min-w-0">
+              <h2 class="font-headline text-title-md text-shadow-whisper">Zona 3 · Sala de Testing</h2>
+              <p class="font-body text-body-sm text-light-on-surface-variant">Temperatura Testing · Humedad Testing</p>
+            </div>
+            <span id="badge-z3-pill" class="inline-flex items-center gap-1.5 px-gutter-sm py-1 rounded-full bg-status-offline/15 border border-status-offline text-light-on-surface-variant shrink-0">
+              <span id="badge-z3-dot" class="w-2 h-2 rounded-full bg-status-offline" aria-hidden="true"></span>
+              <span id="badge-z3-text" class="font-headline text-label-sm">DESCONECTADO</span>
+            </span>
+          </button>
+
+        </div>
+      </section>
+
+      <!-- 3. BOTTOM ANALYTICS SECTION: 6 REAL-TIME STEPPED-LINE TREND CHARTS (2 STACKED UNDER EACH RESPECTIVE ZONE) -->
+      <section aria-label="Tendencias ambientales en tiempo real" class="grid grid-cols-1 lg:grid-cols-3 gap-gutter-md flex-1">
+
+        <!-- COLUMN 1: ZONA 1 (SMT) -->
+        <div class="flex flex-col gap-gutter-md">
+          <!-- Chart 1 (Zona 1): Zona 1 (SMT) · Temperatura -->
+          <article data-zone="1" class="chart-card rounded-md bg-nieve-eterna border border-silver-whisper p-gutter-md flex flex-col gap-gutter-xs flex-1 transition-colors duration-state-change">
+            <header class="flex items-center justify-between gap-gutter-sm">
+              <h3 class="font-headline text-title-md text-shadow-whisper">Zona 1 (SMT) · Temperatura</h3>
+              <span id="Temperatura_SMT_Media" class="font-mono text-mono-lg text-shadow-whisper tabular-nums">-- °C</span>
+            </header>
+            <div class="flex-1 flex flex-col justify-center">
+              <svg id="svg-Temperatura_SMT_Media" viewBox="0 0 380 150" class="w-full h-32">
+                <line x1="36" y1="12" x2="372" y2="12" stroke="#BDBDBD" stroke-width="1" stroke-dasharray="3 3"></line>
+                <line x1="36" y1="40" x2="372" y2="40" stroke="#BDBDBD" stroke-width="1" stroke-dasharray="3 3"></line>
+                <line x1="36" y1="68" x2="372" y2="68" stroke="#BDBDBD" stroke-width="1" stroke-dasharray="3 3"></line>
+                <line x1="36" y1="96" x2="372" y2="96" stroke="#BDBDBD" stroke-width="1" stroke-dasharray="3 3"></line>
+                <line x1="36" y1="124" x2="372" y2="124" stroke="#BDBDBD" stroke-width="1"></line>
+                <text x="30" y="16" text-anchor="end" fill="#4A4842" font-size="10" font-family="Source Code Pro, monospace">100</text>
+                <text x="30" y="44" text-anchor="end" fill="#4A4842" font-size="10" font-family="Source Code Pro, monospace">75</text>
+                <text x="30" y="72" text-anchor="end" fill="#4A4842" font-size="10" font-family="Source Code Pro, monospace">50</text>
+                <text x="30" y="100" text-anchor="end" fill="#4A4842" font-size="10" font-family="Source Code Pro, monospace">25</text>
+                <text x="30" y="128" text-anchor="end" fill="#4A4842" font-size="10" font-family="Source Code Pro, monospace">0</text>
+                <path id="path-Temperatura_SMT_Media" fill="none" stroke="#FF6336" stroke-width="2.5" stroke-linejoin="miter" d=""></path>
+                <text id="x0-Temperatura_SMT_Media" x="36" y="144" text-anchor="start" fill="#4A4842" font-size="10" font-family="Source Code Pro, monospace">--:--:--</text>
+                <text id="x1-Temperatura_SMT_Media" x="204" y="144" text-anchor="middle" fill="#4A4842" font-size="10" font-family="Source Code Pro, monospace">--:--:--</text>
+                <text id="x2-Temperatura_SMT_Media" x="372" y="144" text-anchor="end" fill="#4A4842" font-size="10" font-family="Source Code Pro, monospace">--:--:--</text>
+              </svg>
+            </div>
+          </article>
+
+          <!-- Chart 2 (Zona 1): Zona 1 (SMT) · Gases Flux -->
+          <article data-zone="1" class="chart-card rounded-md bg-nieve-eterna border border-silver-whisper p-gutter-md flex flex-col gap-gutter-xs flex-1 transition-colors duration-state-change">
+            <header class="flex items-center justify-between gap-gutter-sm">
+              <h3 class="font-headline text-title-md text-shadow-whisper">Zona 1 (SMT) · Gases Flux</h3>
+              <span id="Gases_Flux_Media" class="font-mono text-mono-lg text-shadow-whisper tabular-nums">-- ppm</span>
+            </header>
+            <div class="flex-1 flex flex-col justify-center">
+              <svg id="svg-Gases_Flux_Media" viewBox="0 0 380 150" class="w-full h-32">
+                <line x1="36" y1="12" x2="372" y2="12" stroke="#BDBDBD" stroke-width="1" stroke-dasharray="3 3"></line>
+                <line x1="36" y1="40" x2="372" y2="40" stroke="#BDBDBD" stroke-width="1" stroke-dasharray="3 3"></line>
+                <line x1="36" y1="68" x2="372" y2="68" stroke="#BDBDBD" stroke-width="1" stroke-dasharray="3 3"></line>
+                <line x1="36" y1="96" x2="372" y2="96" stroke="#BDBDBD" stroke-width="1" stroke-dasharray="3 3"></line>
+                <line x1="36" y1="124" x2="372" y2="124" stroke="#BDBDBD" stroke-width="1"></line>
+                <text x="30" y="16" text-anchor="end" fill="#4A4842" font-size="10" font-family="Source Code Pro, monospace">1,000</text>
+                <text x="30" y="44" text-anchor="end" fill="#4A4842" font-size="10" font-family="Source Code Pro, monospace">750</text>
+                <text x="30" y="72" text-anchor="end" fill="#4A4842" font-size="10" font-family="Source Code Pro, monospace">500</text>
+                <text x="30" y="100" text-anchor="end" fill="#4A4842" font-size="10" font-family="Source Code Pro, monospace">250</text>
+                <text x="30" y="128" text-anchor="end" fill="#4A4842" font-size="10" font-family="Source Code Pro, monospace">0</text>
+                <path id="path-Gases_Flux_Media" fill="none" stroke="#BF5024" stroke-width="2.5" stroke-linejoin="miter" d=""></path>
+                <text id="x0-Gases_Flux_Media" x="36" y="144" text-anchor="start" fill="#4A4842" font-size="10" font-family="Source Code Pro, monospace">--:--:--</text>
+                <text id="x1-Gases_Flux_Media" x="204" y="144" text-anchor="middle" fill="#4A4842" font-size="10" font-family="Source Code Pro, monospace">--:--:--</text>
+                <text id="x2-Gases_Flux_Media" x="372" y="144" text-anchor="end" fill="#4A4842" font-size="10" font-family="Source Code Pro, monospace">--:--:--</text>
+              </svg>
+            </div>
+          </article>
+        </div>
+
+        <!-- COLUMN 2: ZONA 2 (ALMACÉN MSD) -->
+        <div class="flex flex-col gap-gutter-md">
+          <!-- Chart 3 (Zona 2): Zona 2 (Almacén MSD) · Humedad -->
+          <article data-zone="2" class="chart-card rounded-md bg-nieve-eterna border border-silver-whisper p-gutter-md flex flex-col gap-gutter-xs flex-1 transition-colors duration-state-change">
+            <header class="flex items-center justify-between gap-gutter-sm">
+              <h3 class="font-headline text-title-md text-shadow-whisper">Zona 2 (Almacén MSD) · Humedad</h3>
+              <span id="Humedad_Almacen_Media" class="font-mono text-mono-lg text-shadow-whisper tabular-nums">-- %</span>
+            </header>
+            <div class="flex-1 flex flex-col justify-center">
+              <svg id="svg-Humedad_Almacen_Media" viewBox="0 0 380 150" class="w-full h-32">
+                <line x1="36" y1="12" x2="372" y2="12" stroke="#BDBDBD" stroke-width="1" stroke-dasharray="3 3"></line>
+                <line x1="36" y1="40" x2="372" y2="40" stroke="#BDBDBD" stroke-width="1" stroke-dasharray="3 3"></line>
+                <line x1="36" y1="68" x2="372" y2="68" stroke="#BDBDBD" stroke-width="1" stroke-dasharray="3 3"></line>
+                <line x1="36" y1="96" x2="372" y2="96" stroke="#BDBDBD" stroke-width="1" stroke-dasharray="3 3"></line>
+                <line x1="36" y1="124" x2="372" y2="124" stroke="#BDBDBD" stroke-width="1"></line>
+                <text x="30" y="16" text-anchor="end" fill="#4A4842" font-size="10" font-family="Source Code Pro, monospace">100</text>
+                <text x="30" y="44" text-anchor="end" fill="#4A4842" font-size="10" font-family="Source Code Pro, monospace">75</text>
+                <text x="30" y="72" text-anchor="end" fill="#4A4842" font-size="10" font-family="Source Code Pro, monospace">50</text>
+                <text x="30" y="100" text-anchor="end" fill="#4A4842" font-size="10" font-family="Source Code Pro, monospace">25</text>
+                <text x="30" y="128" text-anchor="end" fill="#4A4842" font-size="10" font-family="Source Code Pro, monospace">0</text>
+                <path id="path-Humedad_Almacen_Media" fill="none" stroke="#FF6336" stroke-width="2.5" stroke-linejoin="miter" d=""></path>
+                <text id="x0-Humedad_Almacen_Media" x="36" y="144" text-anchor="start" fill="#4A4842" font-size="10" font-family="Source Code Pro, monospace">--:--:--</text>
+                <text id="x1-Humedad_Almacen_Media" x="204" y="144" text-anchor="middle" fill="#4A4842" font-size="10" font-family="Source Code Pro, monospace">--:--:--</text>
+                <text id="x2-Humedad_Almacen_Media" x="372" y="144" text-anchor="end" fill="#4A4842" font-size="10" font-family="Source Code Pro, monospace">--:--:--</text>
+              </svg>
+            </div>
+          </article>
+
+          <!-- Chart 4 (Zona 2): Zona 2 (Almacén MSD) · Polvo PM -->
+          <article data-zone="2" class="chart-card rounded-md bg-nieve-eterna border border-silver-whisper p-gutter-md flex flex-col gap-gutter-xs flex-1 transition-colors duration-state-change">
+            <header class="flex items-center justify-between gap-gutter-sm">
+              <h3 class="font-headline text-title-md text-shadow-whisper">Zona 2 (Almacén MSD) · Polvo PM</h3>
+              <span id="Polvo_PM_Media" class="font-mono text-mono-lg text-shadow-whisper tabular-nums">-- µg/m³</span>
+            </header>
+            <div class="flex-1 flex flex-col justify-center">
+              <svg id="svg-Polvo_PM_Media" viewBox="0 0 380 150" class="w-full h-32">
+                <line x1="36" y1="12" x2="372" y2="12" stroke="#BDBDBD" stroke-width="1" stroke-dasharray="3 3"></line>
+                <line x1="36" y1="40" x2="372" y2="40" stroke="#BDBDBD" stroke-width="1" stroke-dasharray="3 3"></line>
+                <line x1="36" y1="68" x2="372" y2="68" stroke="#BDBDBD" stroke-width="1" stroke-dasharray="3 3"></line>
+                <line x1="36" y1="96" x2="372" y2="96" stroke="#BDBDBD" stroke-width="1" stroke-dasharray="3 3"></line>
+                <line x1="36" y1="124" x2="372" y2="124" stroke="#BDBDBD" stroke-width="1"></line>
+                <text x="30" y="16" text-anchor="end" fill="#4A4842" font-size="10" font-family="Source Code Pro, monospace">100</text>
+                <text x="30" y="44" text-anchor="end" fill="#4A4842" font-size="10" font-family="Source Code Pro, monospace">75</text>
+                <text x="30" y="72" text-anchor="end" fill="#4A4842" font-size="10" font-family="Source Code Pro, monospace">50</text>
+                <text x="30" y="100" text-anchor="end" fill="#4A4842" font-size="10" font-family="Source Code Pro, monospace">25</text>
+                <text x="30" y="128" text-anchor="end" fill="#4A4842" font-size="10" font-family="Source Code Pro, monospace">0</text>
+                <path id="path-Polvo_PM_Media" fill="none" stroke="#BF5024" stroke-width="2.5" stroke-linejoin="miter" d=""></path>
+                <text id="x0-Polvo_PM_Media" x="36" y="144" text-anchor="start" fill="#4A4842" font-size="10" font-family="Source Code Pro, monospace">--:--:--</text>
+                <text id="x1-Polvo_PM_Media" x="204" y="144" text-anchor="middle" fill="#4A4842" font-size="10" font-family="Source Code Pro, monospace">--:--:--</text>
+                <text id="x2-Polvo_PM_Media" x="372" y="144" text-anchor="end" fill="#4A4842" font-size="10" font-family="Source Code Pro, monospace">--:--:--</text>
+              </svg>
+            </div>
+          </article>
+        </div>
+
+        <!-- COLUMN 3: ZONA 3 (TESTING) -->
+        <div class="flex flex-col gap-gutter-md">
+          <!-- Chart 5 (Zona 3): Zona 3 (Testing) · Temperatura -->
+          <article data-zone="3" class="chart-card rounded-md bg-nieve-eterna border border-silver-whisper p-gutter-md flex flex-col gap-gutter-xs flex-1 transition-colors duration-state-change">
+            <header class="flex items-center justify-between gap-gutter-sm">
+              <h3 class="font-headline text-title-md text-shadow-whisper">Zona 3 (Testing) · Temperatura</h3>
+              <span id="Temperatura_Testing_Media" class="font-mono text-mono-lg text-shadow-whisper tabular-nums">-- °C</span>
+            </header>
+            <div class="flex-1 flex flex-col justify-center">
+              <svg id="svg-Temperatura_Testing_Media" viewBox="0 0 380 150" class="w-full h-32">
+                <line x1="36" y1="12" x2="372" y2="12" stroke="#BDBDBD" stroke-width="1" stroke-dasharray="3 3"></line>
+                <line x1="36" y1="40" x2="372" y2="40" stroke="#BDBDBD" stroke-width="1" stroke-dasharray="3 3"></line>
+                <line x1="36" y1="68" x2="372" y2="68" stroke="#BDBDBD" stroke-width="1" stroke-dasharray="3 3"></line>
+                <line x1="36" y1="96" x2="372" y2="96" stroke="#BDBDBD" stroke-width="1" stroke-dasharray="3 3"></line>
+                <line x1="36" y1="124" x2="372" y2="124" stroke="#BDBDBD" stroke-width="1"></line>
+                <text x="30" y="16" text-anchor="end" fill="#4A4842" font-size="10" font-family="Source Code Pro, monospace">100</text>
+                <text x="30" y="44" text-anchor="end" fill="#4A4842" font-size="10" font-family="Source Code Pro, monospace">75</text>
+                <text x="30" y="72" text-anchor="end" fill="#4A4842" font-size="10" font-family="Source Code Pro, monospace">50</text>
+                <text x="30" y="100" text-anchor="end" fill="#4A4842" font-size="10" font-family="Source Code Pro, monospace">25</text>
+                <text x="30" y="128" text-anchor="end" fill="#4A4842" font-size="10" font-family="Source Code Pro, monospace">0</text>
+                <path id="path-Temperatura_Testing_Media" fill="none" stroke="#FF6336" stroke-width="2.5" stroke-linejoin="miter" d=""></path>
+                <text id="x0-Temperatura_Testing_Media" x="36" y="144" text-anchor="start" fill="#4A4842" font-size="10" font-family="Source Code Pro, monospace">--:--:--</text>
+                <text id="x1-Temperatura_Testing_Media" x="204" y="144" text-anchor="middle" fill="#4A4842" font-size="10" font-family="Source Code Pro, monospace">--:--:--</text>
+                <text id="x2-Temperatura_Testing_Media" x="372" y="144" text-anchor="end" fill="#4A4842" font-size="10" font-family="Source Code Pro, monospace">--:--:--</text>
+              </svg>
+            </div>
+          </article>
+
+          <!-- Chart 6 (Zona 3): Zona 3 (Testing) · Humedad -->
+          <article data-zone="3" class="chart-card rounded-md bg-nieve-eterna border border-silver-whisper p-gutter-md flex flex-col gap-gutter-xs flex-1 transition-colors duration-state-change">
+            <header class="flex items-center justify-between gap-gutter-sm">
+              <h3 class="font-headline text-title-md text-shadow-whisper">Zona 3 (Testing) · Humedad</h3>
+              <span id="Humedad_Testing_Media" class="font-mono text-mono-lg text-shadow-whisper tabular-nums">-- %</span>
+            </header>
+            <div class="flex-1 flex flex-col justify-center">
+              <svg id="svg-Humedad_Testing_Media" viewBox="0 0 380 150" class="w-full h-32">
+                <line x1="36" y1="12" x2="372" y2="12" stroke="#BDBDBD" stroke-width="1" stroke-dasharray="3 3"></line>
+                <line x1="36" y1="40" x2="372" y2="40" stroke="#BDBDBD" stroke-width="1" stroke-dasharray="3 3"></line>
+                <line x1="36" y1="68" x2="372" y2="68" stroke="#BDBDBD" stroke-width="1" stroke-dasharray="3 3"></line>
+                <line x1="36" y1="96" x2="372" y2="96" stroke="#BDBDBD" stroke-width="1" stroke-dasharray="3 3"></line>
+                <line x1="36" y1="124" x2="372" y2="124" stroke="#BDBDBD" stroke-width="1"></line>
+                <text x="30" y="16" text-anchor="end" fill="#4A4842" font-size="10" font-family="Source Code Pro, monospace">100</text>
+                <text x="30" y="44" text-anchor="end" fill="#4A4842" font-size="10" font-family="Source Code Pro, monospace">75</text>
+                <text x="30" y="72" text-anchor="end" fill="#4A4842" font-size="10" font-family="Source Code Pro, monospace">50</text>
+                <text x="30" y="100" text-anchor="end" fill="#4A4842" font-size="10" font-family="Source Code Pro, monospace">25</text>
+                <text x="30" y="128" text-anchor="end" fill="#4A4842" font-size="10" font-family="Source Code Pro, monospace">0</text>
+                <path id="path-Humedad_Testing_Media" fill="none" stroke="#BF5024" stroke-width="2.5" stroke-linejoin="miter" d=""></path>
+                <text id="x0-Humedad_Testing_Media" x="36" y="144" text-anchor="start" fill="#4A4842" font-size="10" font-family="Source Code Pro, monospace">--:--:--</text>
+                <text id="x1-Humedad_Testing_Media" x="204" y="144" text-anchor="middle" fill="#4A4842" font-size="10" font-family="Source Code Pro, monospace">--:--:--</text>
+                <text id="x2-Humedad_Testing_Media" x="372" y="144" text-anchor="end" fill="#4A4842" font-size="10" font-family="Source Code Pro, monospace">--:--:--</text>
+              </svg>
+            </div>
+          </article>
+        </div>
+
+      </section>
+
+    </main>
+
+  </div>
+
+  <script>
+    (function () {
+      const FUXA_API_URL = 'http://localhost:8000/api/datos';
+      const WINDOW_SECONDS = 60;
+      const X_START = 36;
+      const X_END = 372;
+      const Y_TOP = 12;
+      const Y_BOTTOM = 124;
+
+      const SENSORS = {
+        Temperatura_SMT_Media: { zone: 1, unit: '°C', min: 0, max: 100, history: [] },
+        Gases_Flux_Media: { zone: 1, unit: 'ppm', min: 0, max: 1000, history: [] },
+        Humedad_Almacen_Media: { zone: 2, unit: '%', min: 0, max: 100, history: [] },
+        Polvo_PM_Media: { zone: 2, unit: 'µg/m³', min: 0, max: 100, history: [] },
+        Temperatura_Testing_Media: { zone: 3, unit: '°C', min: 0, max: 100, history: [] },
+        Humedad_Testing_Media: { zone: 3, unit: '%', min: 0, max: 100, history: [] }
+      };
+
+      const ZONE_PILLS = {
+        1: { dotId: 'pill-z1-dot', textId: 'pill-z1-text', badgePillId: 'badge-z1-pill', badgeDotId: 'badge-z1-dot', badgeTextId: 'badge-z1-text', pinDotId: 'pin-z1-dot', pinRingId: 'pin-z1-ring' },
+        2: { dotId: 'pill-z2-dot', textId: 'pill-z2-text', badgePillId: 'badge-z2-pill', badgeDotId: 'badge-z2-dot', badgeTextId: 'badge-z2-text', pinDotId: 'pin-z2-dot', pinRingId: 'pin-z2-ring' },
+        3: { dotId: 'pill-z3-dot', textId: 'pill-z3-text', badgePillId: 'badge-z3-pill', badgeDotId: 'badge-z3-dot', badgeTextId: 'badge-z3-text', pinDotId: 'pin-z3-dot', pinRingId: 'pin-z3-ring' }
+      };
+
+      const STATE_STYLES = {
+        NORMAL: {
+          pillBg: 'bg-status-normal/15',
+          pillBorder: 'border-status-normal',
+          pillText: 'text-shadow-whisper',
+          dotBg: 'bg-status-normal',
+          pinBg: 'bg-coral-orange',
+          ringBg: 'bg-coral-orange/45'
+        },
+        ALARMA: {
+          pillBg: 'bg-status-alarm/15',
+          pillBorder: 'border-status-alarm',
+          pillText: 'text-light-error',
+          dotBg: 'bg-status-alarm',
+          pinBg: 'bg-status-alarm',
+          ringBg: 'bg-status-alarm/50'
+        },
+        DESCONECTADO: {
+          pillBg: 'bg-status-offline/15',
+          pillBorder: 'border-status-offline',
+          pillText: 'text-light-on-surface-variant',
+          dotBg: 'bg-status-offline',
+          pinBg: 'bg-status-offline',
+          ringBg: 'bg-status-offline/30'
+        }
+      };
+
+      let highlightedZone = null;
+
+      function formatHHMMSS(date) {
+        return date.toLocaleTimeString('es-ES', { hour12: false });
+      }
+
+      function buildSteppedPath(values, min, max) {
+        const len = values.length;
+        if (len === 0) return '';
+        const plotW = X_END - X_START;
+        const plotH = Y_BOTTOM - Y_TOP;
+        let d = '';
+        for (let i = 0; i < len; i++) {
+          const x = len === 1 ? X_END : X_START + (i / (len - 1)) * plotW;
+          const clamped = Math.max(min, Math.min(max, values[i]));
+          const y = Y_BOTTOM - ((clamped - min) / (max - min)) * plotH;
+          if (i === 0) {
+            d += 'M ' + x.toFixed(1) + ',' + y.toFixed(1);
+          } else {
+            const prevClamped = Math.max(min, Math.min(max, values[i - 1]));
+            const prevY = Y_BOTTOM - ((prevClamped - min) / (max - min)) * plotH;
+            d += ' L ' + x.toFixed(1) + ',' + prevY.toFixed(1) + ' L ' + x.toFixed(1) + ',' + y.toFixed(1);
+          }
+        }
+        return d;
+      }
+
+      function renderChart(sensorId) {
+        const s = SENSORS[sensorId];
+        if (!s) return;
+        const valEl = document.getElementById(sensorId);
+        const pathEl = document.getElementById('path-' + sensorId);
+        const latest = s.history[s.history.length - 1];
+
+        if (valEl) {
+          valEl.textContent = (typeof latest === 'number') ? latest.toFixed(2) + ' ' + s.unit : '-- ' + s.unit;
+        }
+        if (pathEl) {
+          pathEl.setAttribute('d', buildSteppedPath(s.history, s.min, s.max));
+        }
+
+        const now = new Date();
+        const tMid = new Date(now.getTime() - 30000);
+        const tStart = new Date(now.getTime() - 60000);
+        const x0 = document.getElementById('x0-' + sensorId);
+        const x1 = document.getElementById('x1-' + sensorId);
+        const x2 = document.getElementById('x2-' + sensorId);
+        if (x0) x0.textContent = formatHHMMSS(tStart);
+        if (x1) x1.textContent = formatHHMMSS(tMid);
+        if (x2) x2.textContent = formatHHMMSS(now);
+      }
+
+      function resolverEstadoBooleano(valor) {
+        if (valor === true || valor === 1 || valor === 'true') return 'NORMAL';
+        if (valor === false || valor === 0 || valor === 'false') return 'ALARMA';
+        return 'DESCONECTADO';
+      }
+
+      function applyGlobalState(state) {
+        const st = STATE_STYLES[state] || STATE_STYLES.DESCONECTADO;
+        const globalPill = document.getElementById('Alarma_General');
+        const globalDot = document.getElementById('global-status-dot');
+        const globalText = document.getElementById('global-status-text');
+
+        if (globalPill) {
+          globalPill.className = 'inline-flex items-center gap-gutter-sm px-gutter-md py-1.5 rounded-full border-2 transition-colors duration-state-change ' + st.pillBg + ' ' + st.pillBorder + ' ' + st.pillText;
+        }
+        if (globalDot) globalDot.className = 'w-3 h-3 rounded-full ' + st.dotBg;
+        if (globalText) globalText.textContent = 'Estado General Planta: ' + state;
+      }
+
+      function applyZoneState(zoneNum, state) {
+        const z = ZONE_PILLS[zoneNum];
+        const st = STATE_STYLES[state] || STATE_STYLES.DESCONECTADO;
+        const dot = document.getElementById(z.dotId);
+        const text = document.getElementById(z.textId);
+        const bPill = document.getElementById(z.badgePillId);
+        const bDot = document.getElementById(z.badgeDotId);
+        const bText = document.getElementById(z.badgeTextId);
+        const pDot = document.getElementById(z.pinDotId);
+        const pRing = document.getElementById(z.pinRingId);
+
+        if (dot) dot.className = 'w-2.5 h-2.5 rounded-full ' + st.dotBg;
+        if (text) {
+          text.textContent = state;
+          text.className = 'font-headline text-label-md ' + st.pillText;
+        }
+        if (bPill) {
+          bPill.className = 'inline-flex items-center gap-1.5 px-gutter-sm py-1 rounded-full border shrink-0 ' + st.pillBg + ' ' + st.pillBorder + ' ' + st.pillText;
+        }
+        if (bDot) bDot.className = 'w-2 h-2 rounded-full ' + st.dotBg;
+        if (bText) bText.textContent = state;
+        if (pDot) {
+          pDot.className = 'relative flex items-center justify-center w-8 h-8 rounded-full text-nieve-eterna border-2 border-nieve-eterna ' + st.pinBg;
+        }
+        if (pRing) {
+          pRing.className = (state === 'DESCONECTADO' ? 'hidden ' : 'pin-pulse-ring ') + 'absolute -inset-2.5 rounded-full ' + st.ringBg;
+        }
+      }
+
+      function buscarValorTag(datosJson, tagName) {
+        if (!datosJson || typeof datosJson !== 'object') return null;
+        if (Object.prototype.hasOwnProperty.call(datosJson, tagName)) {
+          return datosJson[tagName];
+        }
+        return null;
+      }
+
+      window.PegatronHMI = {
+        toggleZoneHighlight: function (zoneNum) {
+          highlightedZone = highlightedZone === zoneNum ? null : zoneNum;
+          const cards = document.querySelectorAll('.chart-card');
+          cards.forEach(function (card) {
+            const z = Number(card.getAttribute('data-zone'));
+            if (!highlightedZone) {
+              card.className = 'chart-card rounded-md bg-nieve-eterna border border-silver-whisper p-gutter-md flex flex-col gap-gutter-xs flex-1 transition-colors duration-state-change';
+            } else if (z === highlightedZone) {
+              card.className = 'chart-card rounded-md bg-nieve-eterna border-2 border-coral-orange p-gutter-md flex flex-col gap-gutter-xs flex-1 transition-colors duration-state-change';
+            } else {
+              card.className = 'chart-card rounded-md bg-nieve-eterna border border-silver-whisper p-gutter-md flex flex-col gap-gutter-xs flex-1 opacity-55 transition-colors duration-state-change';
+            }
+          });
+          [1, 2, 3].forEach(function (i) {
+            const badge = document.getElementById('zone-badge-' + i);
+            if (!badge) return;
+            const borderSide = i < 3 ? 'border-b md:border-b-0 md:border-r border-silver-whisper ' : '';
+            badge.className = highlightedZone === i
+              ? 'text-left p-gutter-md flex items-center justify-between gap-gutter-sm bg-nieve-eterna ' + borderSide + 'transition-colors duration-state-change'
+              : 'text-left p-gutter-md flex items-center justify-between gap-gutter-sm ' + borderSide + 'hover:bg-nieve-eterna/70 transition-colors duration-state-change';
+          });
+        },
+
+        updateTag: function (tagId, numericValue) {
+          const s = SENSORS[tagId];
+          if (!s) return;
+          if (numericValue === null || numericValue === undefined || Number.isNaN(Number(numericValue))) {
+            renderChart(tagId);
+            return;
+          }
+          const v = Number(numericValue);
+          s.history.push(Math.max(s.min, Math.min(s.max, v)));
+          if (s.history.length > WINDOW_SECONDS) s.history.shift();
+          renderChart(tagId);
+        }
+      };
+
+      async function sincronizarConFuxa() {
+        try {
+          const response = await fetch(FUXA_API_URL);
+          if (!response.ok) throw new Error('Error de red con el middleware');
+          const datos = await response.json();
+
+          // 1. Estados booleanos de Planta y las 3 Zonas (True=NORMAL, False=ALARMA, Null=DESCONECTADO)
+          applyGlobalState(resolverEstadoBooleano(buscarValorTag(datos, 'Alarma_General')));
+          applyZoneState(1, resolverEstadoBooleano(buscarValorTag(datos, 'Estado_Alarma')));
+          applyZoneState(2, resolverEstadoBooleano(buscarValorTag(datos, 'Estado_Alarma_2')));
+          applyZoneState(3, resolverEstadoBooleano(buscarValorTag(datos, 'Estado_Alarma_3')));
+
+          // 2. Actualizar las 6 gráficas SVG escalonadas en tiempo real
+          Object.keys(SENSORS).forEach(function (sensorId) {
+            const val = buscarValorTag(datos, sensorId);
+            window.PegatronHMI.updateTag(sensorId, val);
+          });
+
+        } catch (err) {
+          applyGlobalState('DESCONECTADO');
+          [1, 2, 3].forEach(function (i) { applyZoneState(i, 'DESCONECTADO'); });
+        }
+      }
+
+      setInterval(sincronizarConFuxa, 1000);
+      sincronizarConFuxa();
+    })();
+  </script>
+</body></html>
