@@ -60,6 +60,23 @@ def crear_alarmas():
             alarmas[zona][variable] = None
     return alarmas
 
+# Alarmas reconocidas (Parar_Alarma) por zona: False al inicio
+def crear_reconocidas():
+    return {zona: False for zona in UMBRALES}
+
+def zona_en_alarma(alarmas, zona):
+    return any(estado is not None for estado in alarmas[zona].values())
+
+# Estado visible de la zona: NORMAL | ALARMA | RECONOCIDA | DESCONECTADO
+def estado_zona(alarmas, reconocidas, zona, conectada):
+    if not conectada:
+        return "DESCONECTADO"
+    if not zona_en_alarma(alarmas, zona):
+        return "NORMAL"
+    if reconocidas[zona]:
+        return "RECONOCIDA"
+    return "ALARMA"
+
 def comprobar_limites(zona, variable, valor):
     limites = UMBRALES[zona][variable]
     if limites["max"] is not None and valor > limites["max"]:

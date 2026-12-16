@@ -1,0 +1,529 @@
+<!DOCTYPE html><html lang="es"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Control Ambiental · Planta Pegatron</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'warm-stone': '#E5E3DD',
+        'silver-whisper': '#BDBDBD',
+        'nieve-eterna': '#FFFFFF',
+        'warm-linen': '#E6E1D1',
+        'apricot-accent': '#F4995D',
+        'shadow-whisper': '#010101',
+        'coral-orange': '#FF6336',
+        'burnt-terracotta': '#BF5024',
+        'slate-canvas': '#0B1011',
+        'status-normal': '#22C55E',
+        'status-warning': '#F4995D',
+        'status-alarm': '#EF4444',
+        'status-offline': '#6B7280',
+        'light-error': '#BA1A1A',
+        'light-on-surface-variant': '#4A4842',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Urbanist"', 'sans-serif'],
+        'headline': ['"Urbanist"', 'sans-serif'],
+        'title': ['"Urbanist"', 'sans-serif'],
+        'body': ['"Encode Sans"', 'sans-serif'],
+        'label': ['"Encode Sans"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'body-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-md': ['11px', { lineHeight: '14px', letterSpacing: '0.4px', fontWeight: '600' }],
+        'label-sm': ['10px', { lineHeight: '12px', letterSpacing: '0.5px', fontWeight: '600' }],
+        'mono-lg': ['20px', { lineHeight: '24px', letterSpacing: '-0.2px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+      },
+    },
+  },
+};
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Encode+Sans:wght@400;600&family=Source+Code+Pro:wght@500;600&family=Urbanist:wght@600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+    @keyframes hmiPulse {
+      0%, 100% { transform: scale(1); opacity: 0.85; }
+      50% { transform: scale(1.45); opacity: 0.25; }
+    }
+    .pin-pulse-ring {
+      animation: hmiPulse 1.8s cubic-bezier(0.2, 0, 0, 1) infinite;
+      transform-box: fill-box;
+      transform-origin: center;
+    }
+  </style>
+</head>
+<body class="bg-warm-stone text-shadow-whisper font-body antialiased selection:bg-coral-orange selection:text-nieve-eterna">
+
+  <div class="min-h-screen flex flex-col bg-warm-stone">
+
+    <!-- 1. CABECERA: título, estado global, estado de zonas y métodos OPC UA globales -->
+    <header class="bg-nieve-eterna border-b border-silver-whisper px-gutter-lg py-gutter-md z-30">
+      <div class="flex flex-wrap items-center justify-between gap-gutter-md">
+
+        <div class="flex items-center gap-gutter-md">
+          <div class="w-9 h-9 rounded bg-coral-orange/15 border border-coral-orange flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-burnt-terracotta text-headline-md" aria-hidden="true">sensors</span>
+          </div>
+          <h1 class="font-headline text-headline-lg text-shadow-whisper leading-tight">Control Ambiental · Planta Pegatron</h1>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-gutter-sm">
+
+          <!-- Estado global (companion: Alarma_General ns=1;i=25, Zonas_En_Peligro ns=1;i=26) -->
+          <span id="global-pill" class="inline-flex items-center gap-gutter-sm px-gutter-md py-1.5 rounded-full bg-status-offline/15 border-2 border-status-offline text-light-on-surface-variant transition-colors duration-state-change">
+            <span id="global-status-dot" class="w-3 h-3 rounded-full bg-status-offline" aria-hidden="true"></span>
+            <span id="global-status-text" class="font-headline text-label-lg tracking-wide">Estado General Planta: DESCONECTADO</span>
+          </span>
+
+          <!-- Estado por zona (companion: Estado_Alarma ns=1;i=N03) -->
+          <button type="button" onclick="PegatronHMI.toggleZoneHighlight(1)" class="inline-flex items-center gap-gutter-xs px-gutter-md py-1.5 rounded-full bg-warm-stone/60 border border-silver-whisper text-shadow-whisper hover:border-coral-orange transition-colors duration-state-change">
+            <span id="pill-z1-dot" class="w-2.5 h-2.5 rounded-full bg-status-offline" aria-hidden="true"></span>
+            <span class="font-body text-label-md text-light-on-surface-variant">Zona 1 · Soldadura SMT:</span>
+            <span id="pill-z1-text" class="font-headline text-label-md text-light-on-surface-variant">DESCONECTADO</span>
+          </button>
+          <button type="button" onclick="PegatronHMI.toggleZoneHighlight(2)" class="inline-flex items-center gap-gutter-xs px-gutter-md py-1.5 rounded-full bg-warm-stone/60 border border-silver-whisper text-shadow-whisper hover:border-coral-orange transition-colors duration-state-change">
+            <span id="pill-z2-dot" class="w-2.5 h-2.5 rounded-full bg-status-offline" aria-hidden="true"></span>
+            <span class="font-body text-label-md text-light-on-surface-variant">Zona 2 · Almacén MSD:</span>
+            <span id="pill-z2-text" class="font-headline text-label-md text-light-on-surface-variant">DESCONECTADO</span>
+          </button>
+          <button type="button" onclick="PegatronHMI.toggleZoneHighlight(3)" class="inline-flex items-center gap-gutter-xs px-gutter-md py-1.5 rounded-full bg-warm-stone/60 border border-silver-whisper text-shadow-whisper hover:border-coral-orange transition-colors duration-state-change">
+            <span id="pill-z3-dot" class="w-2.5 h-2.5 rounded-full bg-status-offline" aria-hidden="true"></span>
+            <span class="font-body text-label-md text-light-on-surface-variant">Zona 3 · Sala de Testing:</span>
+            <span id="pill-z3-text" class="font-headline text-label-md text-light-on-surface-variant">DESCONECTADO</span>
+          </button>
+
+          <!-- Trigger: Disparar_Alarma_Aleatoria (ns=1;i=27) -->
+          <button type="button" id="btn-disparar" onclick="PegatronHMI.dispararAlarma()" class="inline-flex items-center gap-gutter-xs px-gutter-md py-1.5 rounded-full bg-nieve-eterna border border-coral-orange text-burnt-terracotta font-headline text-label-md hover:bg-coral-orange/10 disabled:opacity-40 transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-body-md" aria-hidden="true">bolt</span>
+            <span>Disparar alarma aleatoria</span>
+          </button>
+
+          <!-- Método 1: Reiniciar_Sistema (ns=1;i=23) -->
+          <button type="button" id="btn-reiniciar" onclick="PegatronHMI.reiniciarSistema()" class="inline-flex items-center gap-gutter-xs px-gutter-md py-1.5 rounded-full bg-coral-orange text-nieve-eterna font-headline text-label-md hover:bg-burnt-terracotta disabled:opacity-40 transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-body-md" aria-hidden="true">restart_alt</span>
+            <span>Reiniciar sistema</span>
+          </button>
+
+        </div>
+      </div>
+    </header>
+
+    <!-- Aviso de conexión con el Middleware OPC UA -->
+    <div id="banner-conexion" class="bg-status-offline text-nieve-eterna font-body text-body-md px-gutter-lg py-gutter-sm flex items-center gap-gutter-sm">
+      <span class="material-symbols-outlined text-body-md" aria-hidden="true">link_off</span>
+      <span id="banner-conexion-texto">Conectando con el Middleware OPC UA…</span>
+    </div>
+
+    <main class="flex-1 flex flex-col gap-gutter-md p-gutter-lg">
+
+      <!-- 2. MAPA DE LA PLANTA CON LAS 3 ZONAS -->
+      <section aria-label="Mapa de las 3 zonas de Planta Pegatron" class="rounded-md bg-nieve-eterna border border-silver-whisper overflow-hidden">
+
+        <div class="relative w-full h-72 bg-nieve-eterna overflow-hidden">
+          <img src="./planta_pegatron.jpeg" alt="Planta Pegatron" class="w-full h-full object-cover">
+
+          <div class="absolute inset-0 grid grid-cols-3">
+            <button type="button" onclick="PegatronHMI.toggleZoneHighlight(1)" aria-label="Resaltar gráficas Zona 1 Soldadura SMT" class="relative flex items-center justify-center border-r border-silver-whisper/40 hover:bg-coral-orange/5 transition-colors duration-state-change focus-visible:outline-none">
+              <span class="relative flex items-center justify-center">
+                <span id="pin-z1-ring" class="hidden absolute -inset-2.5 rounded-full bg-status-offline/30"></span>
+                <span id="pin-z1-dot" class="relative flex items-center justify-center w-8 h-8 rounded-full bg-status-offline text-nieve-eterna border-2 border-nieve-eterna">
+                  <span class="material-symbols-outlined text-body-md" aria-hidden="true">grain</span>
+                </span>
+              </span>
+            </button>
+            <button type="button" onclick="PegatronHMI.toggleZoneHighlight(2)" aria-label="Resaltar gráficas Zona 2 Almacén MSD" class="relative flex items-center justify-center border-r border-silver-whisper/40 hover:bg-coral-orange/5 transition-colors duration-state-change focus-visible:outline-none">
+              <span class="relative flex items-center justify-center">
+                <span id="pin-z2-ring" class="hidden absolute -inset-2.5 rounded-full bg-status-offline/30"></span>
+                <span id="pin-z2-dot" class="relative flex items-center justify-center w-8 h-8 rounded-full bg-status-offline text-nieve-eterna border-2 border-nieve-eterna">
+                  <span class="material-symbols-outlined text-body-md" aria-hidden="true">water_drop</span>
+                </span>
+              </span>
+            </button>
+            <button type="button" onclick="PegatronHMI.toggleZoneHighlight(3)" aria-label="Resaltar gráficas Zona 3 Sala de Testing" class="relative flex items-center justify-center hover:bg-coral-orange/5 transition-colors duration-state-change focus-visible:outline-none">
+              <span class="relative flex items-center justify-center">
+                <span id="pin-z3-ring" class="hidden absolute -inset-2.5 rounded-full bg-status-offline/30"></span>
+                <span id="pin-z3-dot" class="relative flex items-center justify-center w-8 h-8 rounded-full bg-status-offline text-nieve-eterna border-2 border-nieve-eterna">
+                  <span class="material-symbols-outlined text-body-md" aria-hidden="true">sensors</span>
+                </span>
+              </span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Fichas de zona con su estado y el método Parar_Alarma (ns=1;i=N04) -->
+        <div class="grid grid-cols-1 md:grid-cols-3 border-t border-silver-whisper bg-warm-linen/70">
+          <div id="zone-badge-1" class="p-gutter-md flex items-center justify-between gap-gutter-sm border-b md:border-b-0 md:border-r border-silver-whisper"></div>
+          <div id="zone-badge-2" class="p-gutter-md flex items-center justify-between gap-gutter-sm border-b md:border-b-0 md:border-r border-silver-whisper"></div>
+          <div id="zone-badge-3" class="p-gutter-md flex items-center justify-between gap-gutter-sm"></div>
+        </div>
+      </section>
+
+      <!-- 3. TENDENCIAS EN TIEMPO REAL (se generan a partir del companion) -->
+      <section aria-label="Tendencias ambientales en tiempo real" class="grid grid-cols-1 lg:grid-cols-3 gap-gutter-md">
+        <div id="col-zona-1" class="flex flex-col gap-gutter-md"></div>
+        <div id="col-zona-2" class="flex flex-col gap-gutter-md"></div>
+        <div id="col-zona-3" class="flex flex-col gap-gutter-md"></div>
+      </section>
+
+      <!-- 4. EVENTOS RECIENTES (eventos OPC UA de alarma del Middleware) -->
+      <section aria-label="Eventos recientes" class="rounded-md bg-nieve-eterna border border-silver-whisper p-gutter-md">
+        <h2 class="font-headline text-title-md text-shadow-whisper mb-gutter-sm flex items-center gap-gutter-xs">
+          <span class="material-symbols-outlined text-body-md text-burnt-terracotta" aria-hidden="true">notifications</span>
+          Eventos recientes
+        </h2>
+        <ul id="lista-eventos" class="divide-y divide-silver-whisper/60 font-body text-body-sm max-h-56 overflow-y-auto">
+          <li class="py-1.5 text-light-on-surface-variant">Sin eventos todavía.</li>
+        </ul>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- Notificación del resultado de los métodos -->
+  <div id="toast" hidden class="fixed bottom-gutter-lg right-gutter-lg z-50 max-w-sm rounded-md bg-slate-canvas text-nieve-eterna font-body text-body-md px-gutter-lg py-gutter-md shadow-lg"></div>
+
+  <script>
+    (function () {
+      const INTERVALO_MS = 2000;
+      const MAX_PUNTOS = 60; // 2 minutos de tendencia
+      const X_START = 44, X_END = 372, Y_TOP = 12, Y_BOTTOM = 124;
+      const COLORES = ['#FF6336', '#BF5024'];
+      const ICONO_ZONA = { 1: 'grain', 2: 'water_drop', 3: 'sensors' };
+
+      const STATE_STYLES = {
+        NORMAL: {
+          pillBg: 'bg-status-normal/15', pillBorder: 'border-status-normal', pillText: 'text-shadow-whisper',
+          dotBg: 'bg-status-normal', pinBg: 'bg-coral-orange', ringBg: 'bg-coral-orange/45', pulso: true
+        },
+        ALARMA: {
+          pillBg: 'bg-status-alarm/15', pillBorder: 'border-status-alarm', pillText: 'text-light-error',
+          dotBg: 'bg-status-alarm', pinBg: 'bg-status-alarm', ringBg: 'bg-status-alarm/50', pulso: true
+        },
+        RECONOCIDA: {
+          pillBg: 'bg-status-warning/20', pillBorder: 'border-status-warning', pillText: 'text-burnt-terracotta',
+          dotBg: 'bg-status-warning', pinBg: 'bg-status-warning', ringBg: 'bg-status-warning/40', pulso: false
+        },
+        DESCONECTADO: {
+          pillBg: 'bg-status-offline/15', pillBorder: 'border-status-offline', pillText: 'text-light-on-surface-variant',
+          dotBg: 'bg-status-offline', pinBg: 'bg-status-offline', ringBg: 'bg-status-offline/30', pulso: false
+        }
+      };
+
+      const historial = {};   // id variable -> [valores]
+      let tarjetasCreadas = false;
+      let highlightedZone = null;
+      let ocupado = false;
+
+      // ---------- utilidades ----------
+      function el(tag, clases, texto) {
+        const e = document.createElement(tag);
+        if (clases) e.className = clases;
+        if (texto !== undefined) e.textContent = texto;
+        return e;
+      }
+
+      function svgEl(tag, attrs) {
+        const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
+        Object.entries(attrs).forEach(function ([k, v]) { e.setAttribute(k, v); });
+        return e;
+      }
+
+      function formatoNumero(v) {
+        return Math.abs(v) >= 1000 ? Math.round(v).toLocaleString('es-ES') : String(Math.round(v * 10) / 10);
+      }
+
+      function yDe(valor, min, max) {
+        const c = Math.max(min, Math.min(max, valor));
+        return Y_BOTTOM - ((c - min) / (max - min)) * (Y_BOTTOM - Y_TOP);
+      }
+
+      function nombreLegible(id) {
+        return id.replace(/_/g, ' ');
+      }
+
+      function toast(texto, error) {
+        const t = document.getElementById('toast');
+        t.textContent = texto;
+        t.className = 'fixed bottom-gutter-lg right-gutter-lg z-50 max-w-sm rounded-md font-body text-body-md px-gutter-lg py-gutter-md shadow-lg text-nieve-eterna ' + (error ? 'bg-light-error' : 'bg-slate-canvas');
+        t.hidden = false;
+        clearTimeout(toast._t);
+        toast._t = setTimeout(function () { t.hidden = true; }, 4000);
+      }
+
+      // ---------- tarjetas de tendencia (creadas con los metadatos del companion) ----------
+      function crearTarjetas(zonas) {
+        zonas.forEach(function (zona) {
+          const col = document.getElementById('col-zona-' + zona.id);
+          zona.variables.forEach(function (v, i) {
+            historial[v.id] = [];
+            const [min, max] = v.rango;
+            const art = el('article', 'chart-card rounded-md bg-nieve-eterna border border-silver-whisper p-gutter-md flex flex-col gap-gutter-xs transition-colors duration-state-change');
+            art.dataset.zone = zona.id;
+
+            const cab = el('header', 'flex items-center justify-between gap-gutter-sm');
+            const titulo = el('div', 'min-w-0');
+            titulo.appendChild(el('h3', 'font-headline text-title-md text-shadow-whisper', zona.titulo.split(' · ')[0] + ' · ' + nombreLegible(v.id)));
+            titulo.appendChild(el('p', 'font-body text-body-sm text-light-on-surface-variant',
+              'Límites ' + formatoNumero(v.limites.bajo) + ' – ' + formatoNumero(v.limites.alto) + ' ' + v.unidad));
+            cab.appendChild(titulo);
+            cab.appendChild(el('span', 'font-mono text-mono-lg text-shadow-whisper tabular-nums', '-- ' + v.unidad)).id = 'valor-' + v.id;
+            art.appendChild(cab);
+
+            const svg = svgEl('svg', { viewBox: '0 0 380 150', class: 'w-full h-40' });
+            for (let k = 0; k <= 4; k++) {
+              const valor = max - (k / 4) * (max - min);
+              const y = Y_TOP + (k / 4) * (Y_BOTTOM - Y_TOP);
+              svg.appendChild(svgEl('line', { x1: X_START, y1: y, x2: X_END, y2: y, stroke: '#BDBDBD', 'stroke-width': 1, 'stroke-dasharray': k === 4 ? '' : '3 3' }));
+              const t = svgEl('text', { x: X_START - 6, y: y + 4, 'text-anchor': 'end', fill: '#4A4842', 'font-size': 10, 'font-family': 'Source Code Pro, monospace' });
+              t.textContent = formatoNumero(valor);
+              svg.appendChild(t);
+            }
+            // Límites de alarma (HighLimit / LowLimit del companion)
+            [v.limites.alto, v.limites.bajo].forEach(function (lim) {
+              if (lim > min && lim < max) {
+                const y = yDe(lim, min, max);
+                svg.appendChild(svgEl('line', { x1: X_START, y1: y, x2: X_END, y2: y, stroke: '#EF4444', 'stroke-width': 1.2, 'stroke-dasharray': '6 4' }));
+              }
+            });
+            svg.appendChild(svgEl('path', { id: 'path-' + v.id, fill: 'none', stroke: COLORES[i % 2], 'stroke-width': 2.5, 'stroke-linejoin': 'miter', d: '' }));
+            ['start', 'middle', 'end'].forEach(function (anchor, k) {
+              const t = svgEl('text', { id: 'x' + k + '-' + v.id, x: [X_START, (X_START + X_END) / 2, X_END][k], y: 144, 'text-anchor': anchor, fill: '#4A4842', 'font-size': 10, 'font-family': 'Source Code Pro, monospace' });
+              t.textContent = '--:--:--';
+              svg.appendChild(t);
+            });
+            const cont = el('div', 'flex-1 flex flex-col justify-center');
+            cont.appendChild(svg);
+            art.appendChild(cont);
+            col.appendChild(art);
+          });
+        });
+        tarjetasCreadas = true;
+      }
+
+      function caminoEscalonado(valores, min, max) {
+        const n = valores.length;
+        if (n === 0) return '';
+        let d = '';
+        for (let i = 0; i < n; i++) {
+          const x = n === 1 ? X_END : X_START + (i / (MAX_PUNTOS - 1)) * (X_END - X_START) + (MAX_PUNTOS - n) / (MAX_PUNTOS - 1) * (X_END - X_START);
+          const y = yDe(valores[i], min, max);
+          if (i === 0) d += 'M ' + x.toFixed(1) + ',' + y.toFixed(1);
+          else d += ' L ' + x.toFixed(1) + ',' + yDe(valores[i - 1], min, max).toFixed(1) + ' L ' + x.toFixed(1) + ',' + y.toFixed(1);
+        }
+        return d;
+      }
+
+      function actualizarTarjeta(v) {
+        const h = historial[v.id];
+        if (typeof v.valor === 'number') {
+          h.push(v.valor);
+          if (h.length > MAX_PUNTOS) h.shift();
+        }
+        const valEl = document.getElementById('valor-' + v.id);
+        const fuera = typeof v.valor === 'number' && (v.valor > v.limites.alto || v.valor < v.limites.bajo);
+        valEl.textContent = typeof v.valor === 'number' ? v.valor.toFixed(2) + ' ' + v.unidad : '-- ' + v.unidad;
+        valEl.className = 'font-mono text-mono-lg tabular-nums ' + (fuera ? 'text-light-error' : 'text-shadow-whisper');
+        document.getElementById('path-' + v.id).setAttribute('d', caminoEscalonado(h, v.rango[0], v.rango[1]));
+
+        const ahora = new Date();
+        const ventana = MAX_PUNTOS * INTERVALO_MS;
+        [ventana, ventana / 2, 0].forEach(function (ms, k) {
+          document.getElementById('x' + k + '-' + v.id).textContent = new Date(ahora - ms).toLocaleTimeString('es-ES', { hour12: false });
+        });
+      }
+
+      // ---------- estados ----------
+      function aplicarEstadoGlobal(estado, zonasEnPeligro) {
+        const st = STATE_STYLES[estado];
+        document.getElementById('global-pill').className = 'inline-flex items-center gap-gutter-sm px-gutter-md py-1.5 rounded-full border-2 transition-colors duration-state-change ' + st.pillBg + ' ' + st.pillBorder + ' ' + st.pillText;
+        document.getElementById('global-status-dot').className = 'w-3 h-3 rounded-full ' + st.dotBg;
+        document.getElementById('global-status-text').textContent = 'Estado General Planta: ' + estado + (zonasEnPeligro > 0 ? ' (' + zonasEnPeligro + ' zona' + (zonasEnPeligro > 1 ? 's' : '') + ')' : '');
+      }
+
+      function aplicarEstadoZona(zona, conectado) {
+        const estado = conectado ? zona.estado : 'DESCONECTADO';
+        const st = STATE_STYLES[estado] || STATE_STYLES.DESCONECTADO;
+        const n = zona.id;
+
+        document.getElementById('pill-z' + n + '-dot').className = 'w-2.5 h-2.5 rounded-full ' + st.dotBg;
+        const txt = document.getElementById('pill-z' + n + '-text');
+        txt.textContent = estado;
+        txt.className = 'font-headline text-label-md ' + st.pillText;
+
+        document.getElementById('pin-z' + n + '-dot').className = 'relative flex items-center justify-center w-8 h-8 rounded-full text-nieve-eterna border-2 border-nieve-eterna ' + st.pinBg;
+        document.getElementById('pin-z' + n + '-ring').className = (st.pulso ? 'pin-pulse-ring ' : 'hidden ') + 'absolute -inset-2.5 rounded-full ' + st.ringBg;
+
+        // Ficha de zona: nombre, variables, estado y botón Parar_Alarma
+        const ficha = document.getElementById('zone-badge-' + n);
+        ficha.replaceChildren();
+        const info = el('button', 'text-left min-w-0 flex-1');
+        info.type = 'button';
+        info.onclick = function () { window.PegatronHMI.toggleZoneHighlight(n); };
+        info.appendChild(el('h2', 'font-headline text-title-md text-shadow-whisper', zona.titulo));
+        info.appendChild(el('p', 'font-body text-body-sm text-light-on-surface-variant', zona.variables.map(function (v) { return nombreLegible(v.id); }).join(' · ')));
+        ficha.appendChild(info);
+
+        const acciones = el('div', 'flex items-center gap-gutter-sm shrink-0');
+        const pill = el('span', 'inline-flex items-center gap-1.5 px-gutter-sm py-1 rounded-full border ' + st.pillBg + ' ' + st.pillBorder + ' ' + st.pillText);
+        pill.appendChild(el('span', 'w-2 h-2 rounded-full ' + st.dotBg));
+        pill.appendChild(el('span', 'font-headline text-label-sm', estado));
+        acciones.appendChild(pill);
+
+        const btn = el('button', 'inline-flex items-center gap-1 px-gutter-sm py-1 rounded-full border border-status-alarm text-light-error font-headline text-label-sm hover:bg-status-alarm/10 disabled:opacity-30 disabled:hover:bg-transparent transition-colors duration-state-change');
+        btn.type = 'button';
+        btn.disabled = estado !== 'ALARMA' || ocupado;
+        btn.title = 'Reconocer la alarma de la zona (Parar_Alarma)';
+        btn.appendChild(el('span', 'material-symbols-outlined text-body-sm', 'notifications_off'));
+        btn.appendChild(el('span', '', 'Parar alarma'));
+        btn.onclick = function () { window.PegatronHMI.pararAlarma(n); };
+        acciones.appendChild(btn);
+        ficha.appendChild(acciones);
+      }
+
+      function pintarEventos(eventos) {
+        const lista = document.getElementById('lista-eventos');
+        lista.replaceChildren();
+        if (!eventos.length) {
+          lista.appendChild(el('li', 'py-1.5 text-light-on-surface-variant', 'Sin eventos todavía.'));
+          return;
+        }
+        eventos.forEach(function (ev) {
+          const li = el('li', 'py-1.5 flex items-center gap-gutter-sm');
+          const alarma = ev.severidad >= 500;
+          li.appendChild(el('span', 'w-2 h-2 rounded-full shrink-0 ' + (alarma ? 'bg-status-alarm' : 'bg-status-normal')));
+          li.appendChild(el('span', 'font-mono text-light-on-surface-variant shrink-0', new Date(ev.hora).toLocaleTimeString('es-ES', { hour12: false })));
+          li.appendChild(el('span', 'font-headline text-label-md shrink-0', ev.origen));
+          li.appendChild(el('span', alarma ? 'text-light-error' : 'text-shadow-whisper', ev.mensaje));
+          lista.appendChild(li);
+        });
+      }
+
+      // ---------- bucle de lectura ----------
+      async function refrescar() {
+        let datos;
+        try {
+          const res = await fetch('/api/estado', { cache: 'no-store' });
+          datos = await res.json();
+        } catch (e) {
+          datos = null;
+        }
+
+        const banner = document.getElementById('banner-conexion');
+        if (!datos || !datos.conectado) {
+          banner.hidden = false;
+          document.getElementById('banner-conexion-texto').textContent = datos
+            ? 'Sin conexión con el Middleware OPC UA (' + (datos.error || 'conectando') + '). Reintentando…'
+            : 'Sin conexión con el servidor HMI. Reintentando…';
+        } else {
+          banner.hidden = true;
+        }
+        document.getElementById('btn-reiniciar').disabled = !datos || !datos.conectado || ocupado;
+        document.getElementById('btn-disparar').disabled = !datos || !datos.conectado || ocupado;
+        if (!datos) return;
+
+        const conectado = datos.conectado;
+        if (!tarjetasCreadas && conectado && datos.zonas.every(function (z) { return z.variables.every(function (v) { return v.rango; }); })) {
+          crearTarjetas(datos.zonas);
+        }
+
+        let zonasConectadas = 0;
+        datos.zonas.forEach(function (zona) {
+          aplicarEstadoZona(zona, conectado);
+          if (conectado && zona.estado !== 'DESCONECTADO') zonasConectadas++;
+          if (tarjetasCreadas) zona.variables.forEach(actualizarTarjeta);
+        });
+
+        let global = 'DESCONECTADO';
+        if (conectado && zonasConectadas > 0) {
+          if (datos.zonas.some(function (z) { return z.estado === 'ALARMA'; })) global = 'ALARMA';
+          else if (datos.planta.alarma_general) global = 'RECONOCIDA';
+          else global = 'NORMAL';
+        }
+        aplicarEstadoGlobal(global, conectado ? datos.planta.zonas_en_peligro : 0);
+        pintarEventos(datos.eventos || []);
+      }
+
+      async function llamar(url) {
+        if (ocupado) return;
+        ocupado = true;
+        try {
+          const res = await fetch(url, { method: 'POST' });
+          const cuerpo = await res.json();
+          if (res.ok) toast(cuerpo.resultado, false);
+          else toast(cuerpo.detail || 'Error al ejecutar el método', true);
+        } catch (e) {
+          toast('No se pudo contactar con el servidor HMI', true);
+        } finally {
+          ocupado = false;
+          refrescar();
+        }
+      }
+
+      window.PegatronHMI = {
+        reiniciarSistema: function () { llamar('/api/reiniciar-sistema'); },
+        pararAlarma: function (n) { llamar('/api/zonas/' + n + '/parar-alarma'); },
+        dispararAlarma: function () { llamar('/api/disparar-alarma'); },
+
+        toggleZoneHighlight: function (zoneNum) {
+          highlightedZone = highlightedZone === zoneNum ? null : zoneNum;
+          document.querySelectorAll('.chart-card').forEach(function (card) {
+            const z = Number(card.dataset.zone);
+            const base = 'chart-card rounded-md bg-nieve-eterna p-gutter-md flex flex-col gap-gutter-xs transition-colors duration-state-change ';
+            if (!highlightedZone) card.className = base + 'border border-silver-whisper';
+            else if (z === highlightedZone) card.className = base + 'border-2 border-coral-orange';
+            else card.className = base + 'border border-silver-whisper opacity-55';
+          });
+        }
+      };
+
+      refrescar();
+      setInterval(refrescar, INTERVALO_MS);
+    })();
+  </script>
+</body></html>

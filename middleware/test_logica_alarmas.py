@@ -36,3 +36,29 @@ probar("3) Humedad baja y luego se recupera (evento al activarse y evento al vol
 
 probar("4) Un pico suelto no dispara alarma (la media absorbe el pico)",
        [21, 21, 21, 21, 40], [50, 50, 50, 50, 50])
+
+
+def probar_reconocimiento():
+    print("=" * 60)
+    print("5) Parar_Alarma: ALARMA -> RECONOCIDA -> NORMAL al recuperarse")
+    historial = la.crear_historial()
+    alarmas = la.crear_alarmas()
+    reconocidas = la.crear_reconocidas()
+
+    assert la.estado_zona(alarmas, reconocidas, ZONA, conectada=False) == "DESCONECTADO"
+    assert la.estado_zona(alarmas, reconocidas, ZONA, conectada=True) == "NORMAL"
+
+    for _ in range(5):
+        la.procesar_lectura(historial, alarmas, ZONA, "Temperatura_Testing", 40)
+    assert la.estado_zona(alarmas, reconocidas, ZONA, True) == "ALARMA"
+
+    reconocidas[ZONA] = True  # lo que hace el método Parar_Alarma
+    assert la.estado_zona(alarmas, reconocidas, ZONA, True) == "RECONOCIDA"
+
+    for _ in range(5):
+        la.procesar_lectura(historial, alarmas, ZONA, "Temperatura_Testing", 20)
+    assert la.estado_zona(alarmas, reconocidas, ZONA, True) == "NORMAL"
+    print("  OK: DESCONECTADO / NORMAL / ALARMA / RECONOCIDA / NORMAL")
+
+
+probar_reconocimiento()

@@ -5,7 +5,7 @@ from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parent.parent))
 
-from asyncua import Server, ua
+from asyncua import Server, ua, uamethod
 
 PADIM_STUB_XML = """<?xml version="1.0" encoding="utf-8"?>
 <UANodeSet xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
@@ -49,13 +49,12 @@ async def iniciar_servidor_zona(config: dict):
     server.set_endpoint(config["endpoint"])
     server.set_server_name(config["nombre_servidor"])
 
-    # Carga primero el stub de PA-DIM para evitar exigir DI/IRDI o fechas posteriores a la de asyncua
     await server.import_xml(xmlstring=PADIM_STUB_XML)
-
     nodos_importados = await server.import_xml(config["ruta_xml"])
     idx = await server.get_namespace_index(config["namespace_uri"])
     print(f"[{config['nombre_servidor']}] XML cargado ({len(nodos_importados)} nodos) | ns={idx}")
 
+    nodo_zona = server.get_node(f"ns={idx};i={config['nodo_zona']}")
     nodo_activa = server.get_node(f"ns={idx};i={config['nodo_activa']}")
     nodos_sensores = {
         nombre: {
@@ -66,21 +65,54 @@ async def iniciar_servidor_zona(config: dict):
         for nombre, datos in config["sensores"].items()
     }
 
+    estado_anomalia = {"activa": False}
+
+    @uamethod
+    def reiniciar_zona_opcua(parent):
+        estado_anomalia["activa"] = False
+        print(f"[{config['nombre_servidor']}][MÉTODO OPC UA] Reiniciar_Zona ejecutado -> valores normalizados.")
+        return [ua.Variant(f"{config['nombre_servidor']} reiniciada", ua.VariantType.String)]
+
+    @uamethod
+    def forzar_anomalia_opcua(parent):
+        estado_anomalia["activa"] = True
+        print(f"[{config['nombre_servidor']}][MÉTODO OPC UA] Forzar_Anomalia -> ¡ANOMALÍA ACTIVA! Superando umbrales...")
+        return [ua.Variant(f"{config['nombre_servidor']} en anomalía", ua.VariantType.String)]
+
+    # Métodos internos entre capas (los invoca el Middleware, no forman parte del companion)
+    await nodo_zona.add_method(
+        idx, "Reiniciar_Zona", reiniciar_zona_opcua, [], [ua.VariantType.String]
+    )
+    await nodo_zona.add_method(
+        idx, "Forzar_Anomalia", forzar_anomalia_opcua, [], [ua.VariantType.String]
+    )
+
     intervalo = config.get("intervalo_segundos", 2)
 
     async with server:
         print(f"[{config['nombre_servidor']}] Escuchando en {config['endpoint']}")
         await nodo_activa.write_value(ua.Variant(True, ua.VariantType.Boolean))
 
+        # La anomalía solo empieza cuando el Middleware llama a Forzar_Anomalia
+        # (disparo manual o automático espaciado) y dura hasta Reiniciar_Zona.
         try:
             while True:
                 lecturas = []
                 for nombre, info in nodos_sensores.items():
-                    valor = round(random.uniform(info["min"], info["max"]), 2)
+                    rango = info["max"] - info["min"]
+                    if estado_anomalia["activa"]:
+                        # Genera valores por encima del umbral máximo para disparar alarma
+                        valor = round(info["max"] + random.uniform(rango * 0.15, rango * 0.35), 2)
+                    else:
+                        # Operación normal dentro del 70% seguro del rango
+                        techo_normal = info["min"] + rango * 0.70
+                        valor = round(random.uniform(info["min"], techo_normal), 2)
+
                     await info["nodo"].write_value(ua.Variant(valor, ua.VariantType.Double))
                     lecturas.append(f"{nombre}={valor}")
 
-                print(f"[{config['nombre_servidor']}] Activa=True | " + " | ".join(lecturas))
+                tag_estado = "ALARMA" if estado_anomalia["activa"] else "NORMAL"
+                print(f"[{config['nombre_servidor']}] ({tag_estado}) | " + " | ".join(lecturas))
                 await asyncio.sleep(intervalo)
 
         except (asyncio.CancelledError, KeyboardInterrupt):

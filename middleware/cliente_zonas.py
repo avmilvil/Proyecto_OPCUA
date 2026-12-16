@@ -42,12 +42,15 @@ def formatear_error(exc):
 
 
 class ManejadorZona:
-    def __init__(self, historial, alarmas, zona, nombres_por_nodeid, estado_zonas):
+    def __init__(self, historial, alarmas, zona, nombres_por_nodeid, estado_zonas, evaluar=True):
         self.historial = historial
         self.alarmas = alarmas
         self.zona = zona
         self.nombres = nombres_por_nodeid
         self.estado_zonas = estado_zonas
+        # evaluar=False: solo registra lecturas; la evaluación de alarmas (y la
+        # emisión de eventos OPC UA) la hace el servidor middleware en su ciclo.
+        self.evaluar = evaluar
 
     def datachange_notification(self, node, val, data):
         variable = self.nombres.get(node.nodeid.Identifier)
@@ -69,13 +72,17 @@ class ManejadorZona:
         if not self.estado_zonas[self.zona]["activa"]:
             return
 
+        if not self.evaluar:
+            la.registrar_lectura(self.historial, self.zona, variable, val)
+            return
+
         evento = la.procesar_lectura(self.historial, self.alarmas, self.zona, variable, val)
         print(f"[Middleware] {self.zona} | {variable} = {val}")
         if evento is not None:
             print(f"[Middleware][EVENTO] {evento['ConditionName']} -> {evento['Message']}")
 
 
-async def conectar_zona(historial, alarmas, nombre, cfg, estado_zonas):
+async def conectar_zona(historial, alarmas, nombre, cfg, estado_zonas, evaluar=True):
     puerto = cfg["endpoint"].split(":")[2].strip("/")
     url = f"opc.tcp://localhost:{puerto}/"
 
@@ -97,7 +104,7 @@ async def conectar_zona(historial, alarmas, nombre, cfg, estado_zonas):
                     estado_zonas, nombre, conectada=True, activa=activa_inicial, error=None
                 )
 
-                manejador = ManejadorZona(historial, alarmas, nombre, nodos, estado_zonas)
+                manejador = ManejadorZona(historial, alarmas, nombre, nodos, estado_zonas, evaluar)
                 sub = await client.create_subscription(500, manejador)
                 for node_id in nodos:
                     await sub.subscribe_data_change(client.get_node(f"ns={idx};i={node_id}"))
@@ -130,14 +137,17 @@ async def conectar_zona(historial, alarmas, nombre, cfg, estado_zonas):
             await asyncio.sleep(3)
 
 
-async def iniciar_cliente(historial, estado_zonas=None, alarmas=None):
+async def iniciar_cliente(historial, estado_zonas=None, alarmas=None, evaluar=True):
     if estado_zonas is None:
         estado_zonas = crear_estado_zonas()
     if alarmas is None:
         alarmas = la.crear_alarmas()
 
     await asyncio.gather(
-        *(conectar_zona(historial, alarmas, n, c, estado_zonas) for n, c in ZONAS.items())
+        *(
+            conectar_zona(historial, alarmas, n, c, estado_zonas, evaluar)
+            for n, c in ZONAS.items()
+        )
     )
 
 

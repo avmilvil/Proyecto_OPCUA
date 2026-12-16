@@ -1,0 +1,15 @@
+﻿services:
+  hmi:
+    build:
+      context: ./FastApi
+      dockerfile: Dockerfile
+    image: pegatron-hmi:latest
+    container_name: pegatron-hmi
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      # Zonas y Middleware corren en el host; el contenedor solo aloja el HMI
+      - OPCUA_URL=opc.tcp://host.docker.internal:4840/
+    extra_hosts:
+      - "host.docker.internal:host-gateway"

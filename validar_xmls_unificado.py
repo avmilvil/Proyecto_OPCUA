@@ -8,7 +8,7 @@ XML_PATH = (
     if Path("xml/planta_pegatron_companion.xml").exists()
     else Path("planta_pegatron_companion.xml")
 )
-ENDPOINT = "opc.tcp://127.0.0.1:4841/pegatron/test"
+ENDPOINT = "opc.tcp://127.0.0.1:4849/pegatron/test"  # puerto propio: no choca con las zonas
 
 # NodeSet2 mínimo de PADIM para validar de forma aislada si no están los XML oficiales en xml/base/
 PADIM_STUB_XML = """<?xml version="1.0" encoding="utf-8"?>
@@ -208,6 +208,28 @@ async def run_tests():
             print(f"[OK] 5. Evento de alarma recibido correctamente -> '{evento.Message.Text}' (Severidad: {evento.Severity})")
 
             await sub.delete()
+
+            # 6. Métodos y variables de estado del HMI (Reiniciar_Sistema, Parar_Alarma, trigger)
+            nodos_hmi = {
+                23: ("Reiniciar_Sistema", ua.NodeClass.Method),
+                25: ("Alarma_General", ua.NodeClass.Variable),
+                26: ("Zonas_En_Peligro", ua.NodeClass.Variable),
+                27: ("Disparar_Alarma_Aleatoria", ua.NodeClass.Method),
+            }
+            for zona_id in ZONAS_ESPERADAS.values():
+                nodos_hmi[zona_id + 3] = ("Estado_Alarma", ua.NodeClass.Variable)
+                nodos_hmi[zona_id + 4] = ("Parar_Alarma", ua.NodeClass.Method)
+
+            for node_id, (nombre, clase) in nodos_hmi.items():
+                nodo = client.get_node(ua.NodeId(node_id, ns_idx))
+                browse = await nodo.read_browse_name()
+                node_class = await nodo.read_node_class()
+                assert browse.Name == nombre, f"ns={ns_idx};i={node_id}: esperado {nombre}, actual {browse.Name}"
+                assert node_class == clase, f"{nombre} (i={node_id}): NodeClass {node_class}"
+                if clase == ua.NodeClass.Method:
+                    salida = await (await nodo.get_child("0:OutputArguments")).read_value()
+                    assert salida[0].DataType == ua.NodeId(12, 0), f"{nombre}: la salida debe ser String"
+            print(f"[OK] 6. {len(nodos_hmi)} nodos del HMI (métodos con OutputArguments y variables de estado) válidos")
 
     print("\nTODAS LAS VALIDACIONES DE LA OPCIÓN 1 PASARON CORRECTAMENTE.")
 
