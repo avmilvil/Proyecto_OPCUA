@@ -72,15 +72,25 @@ async def iniciar_servidor_zona(config: dict):
         print(f"[{config['nombre_servidor']}] Escuchando en {config['endpoint']}")
         await nodo_activa.write_value(ua.Variant(True, ua.VariantType.Boolean))
 
+        # Simulación: episodios anómalos de seis lecturas consecutivas.
+        restantes = 0
+        sensor_anomalo = None
         try:
             while True:
+                if restantes == 0 and random.random() < 0.15:
+                    sensor_anomalo = random.choice(list(nodos_sensores))
+                    restantes = 6
+                    print(f"[SIMULACION] Anomalía en {sensor_anomalo}")
                 lecturas = []
                 for nombre, info in nodos_sensores.items():
                     valor = round(random.uniform(info["min"], info["max"]), 2)
+                    if restantes > 0 and nombre == sensor_anomalo:
+                        valor = round(info["max"] + 0.2 * (info["max"] - info["min"]) + random.uniform(0.01, 0.1), 2)
                     await info["nodo"].write_value(ua.Variant(valor, ua.VariantType.Double))
                     lecturas.append(f"{nombre}={valor}")
 
                 print(f"[{config['nombre_servidor']}] Activa=True | " + " | ".join(lecturas))
+                restantes = max(0, restantes - 1)
                 await asyncio.sleep(intervalo)
 
         except (asyncio.CancelledError, KeyboardInterrupt):

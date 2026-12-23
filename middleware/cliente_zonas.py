@@ -69,10 +69,9 @@ class ManejadorZona:
         if not self.estado_zonas[self.zona]["activa"]:
             return
 
-        evento = la.procesar_lectura(self.historial, self.alarmas, self.zona, variable, val)
+        # El servidor middleware evalúa y publica las transiciones.
+        la.registrar_lectura(self.historial, self.zona, variable, val)
         print(f"[Middleware] {self.zona} | {variable} = {val}")
-        if evento is not None:
-            print(f"[Middleware][EVENTO] {evento['ConditionName']} -> {evento['Message']}")
 
 
 async def conectar_zona(historial, alarmas, nombre, cfg, estado_zonas):

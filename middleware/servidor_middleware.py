@@ -1,6 +1,7 @@
+
 import asyncio
 import sys
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -47,19 +48,47 @@ PADIM_STUB_XML = """<?xml version="1.0" encoding="utf-8"?>
 """
 
 
-async def emitir_evento(server: Server, ns_idx: int, zona_id: int, sensor_id: int, evento: dict):
-    nodo_zona = server.get_node(ua.NodeId(zona_id, ns_idx))
+async def emitir_evento(server, ns_idx, zona_id, sensor_id, alarma_id, evento):
     nodo_sensor = server.get_node(ua.NodeId(sensor_id, ns_idx))
+    nodo_alarma = server.get_node(ua.NodeId(alarma_id, ns_idx))
+    nodo_zona = server.get_node(ua.NodeId(zona_id, ns_idx))
+    nodo_zonas = server.get_node(ua.NodeId(22, ns_idx))
+    nodo_planta = server.get_node(ua.NodeId(21, ns_idx))
 
-    evgen = await server.get_event_generator(
-        ua.ObjectIds.ExclusiveLimitAlarmType,
-        emitting_node=nodo_zona,
-    )
-    evgen.event.SourceName = evento["SourceName"]
-    evgen.event.SourceNode = nodo_sensor.nodeid
-    evgen.event.Message = ua.LocalizedText(evento["Message"])
-    evgen.event.Severity = evento["Severity"]
-    await evgen.trigger()
+    # Envío de eventos a la zona y a los nodos superiores
+    emisores = [nodo_zona, nodo_zonas, nodo_planta]
+
+    for emisor in emisores:
+        evgen = await server.get_event_generator(
+            ua.ObjectIds.ExclusiveLimitAlarmType,
+            emitting_node=emisor
+        )
+
+        e = evgen.event
+        e.SourceName = evento["SourceName"]
+        e.SourceNode = nodo_sensor.nodeid
+        e.NodeId = nodo_alarma.nodeid
+        e.ConditionName = evento["ConditionName"]
+        e.Message = ua.LocalizedText(evento["Message"])
+        e.Severity = evento["Severity"] if evento["ActiveState"] else 100
+        e.Retain = evento["ActiveState"]
+
+        setattr(e, "EnabledState/Id", True)
+        e.EnabledState = ua.LocalizedText("Enabled")
+
+        setattr(e, "ActiveState/Id", evento["ActiveState"])
+        e.ActiveState = ua.LocalizedText(
+            "Active" if evento["ActiveState"] else "Inactive"
+        )
+
+        estado = evento["LimitState"]
+        setattr(e, "LimitState/CurrentState", ua.LocalizedText(estado or "Normal"))
+        setattr(e, "LimitState/CurrentState/Id", ua.NodeId(
+            getattr(ua.ObjectIds, "ExclusiveLimitStateMachineType_" + estado)
+            if estado else 0
+        ))
+
+        await evgen.trigger()
 
 
 async def main():
@@ -86,6 +115,7 @@ async def main():
     }
 
     async with server:
+        # Activación del histórico de las variables ambientales
         for zona_vars in nodos_senal.values():
             for nodo_var in zona_vars.values():
                 await server.historize_node_data_change(
@@ -93,6 +123,7 @@ async def main():
                 )
 
         print(f"[Middleware] Escuchando en {MIDDLEWARE['endpoint']} (Historico activo)")
+
         tarea_cliente = asyncio.create_task(
             iniciar_cliente(historial, estado_zonas, alarmas)
         )
@@ -100,39 +131,70 @@ async def main():
         try:
             while True:
                 for zona, cfg in ZONAS.items():
+                    activa = estado_zonas[zona]["conectada"] and estado_zonas[zona]["activa"]
+
+                    nodo_activa = server.get_node(
+                        ua.NodeId(cfg["nodo_activa"], ns_idx)
+                    )
+                    await nodo_activa.write_value(
+                        ua.Variant(activa, ua.VariantType.Boolean)
+                    )
+
                     for var, datos in cfg["sensores"].items():
                         media = la.calcular_media(historial[zona][var])
                         evento = la.evaluar_alarma(alarmas, zona, var, media)
+
                         if evento is not None:
                             await emitir_evento(
-                                server, ns_idx, cfg["nodo_zona"], datos["node_id"], evento
+                                server, ns_idx, cfg["nodo_zona"],
+                                datos["node_id"], datos["alarma_id"], evento
                             )
-                            print(f"[Middleware][EVENTO] {evento['ConditionName']} -> {evento['Message']}")
+
+                            estado = "ACTIVADA" if evento["ActiveState"] else "DESACTIVADA"
+
+                            print(
+                                f"[Middleware][ALARMA {estado}] "
+                                f"{evento['ConditionName']} -> {evento['Message']}"
+                            )
 
                         nodo_var = nodos_senal[zona][var]
+
+                        # Marca temporal para el registro histórico
+                        fecha = datetime.now(timezone.utc)
+
                         if media is None:
                             await nodo_var.write_value(
                                 ua.DataValue(
                                     ua.Variant(0.0, ua.VariantType.Double),
                                     ua.StatusCode(ua.StatusCodes.BadNoCommunication),
+                                    SourceTimestamp=fecha,
+                                    ServerTimestamp=fecha
                                 )
                             )
                         else:
                             media_redondeada = round(float(media), 2)
+
                             await nodo_var.write_value(
-                                ua.Variant(media_redondeada, ua.VariantType.Double)
+                                ua.DataValue(
+                                    ua.Variant(media_redondeada, ua.VariantType.Double),
+                                    SourceTimestamp=fecha,
+                                    ServerTimestamp=fecha
+                                )
                             )
 
                 resumen = la.calcular(historial, alarmas)
                 glob = resumen["Planta_Global"]
+
                 print(
                     f"[Middleware] Alarma_General={glob['Alarma_General']} | "
                     f"Zonas_En_Peligro={glob['Zonas_En_Peligro']}"
                 )
+
                 await asyncio.sleep(2)
 
         except (asyncio.CancelledError, KeyboardInterrupt):
             print("\n[Middleware] Deteniendo servidor y cliente...")
+
         finally:
             tarea_cliente.cancel()
             await asyncio.gather(tarea_cliente, return_exceptions=True)
