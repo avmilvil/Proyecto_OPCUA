@@ -8,7 +8,7 @@ Esta guía explica cómo ejecutarlo desde cero.
 Necesitas tener instalado:
 
 - **Git**
-- **uv** 
+- **uv**
 - **Docker Desktop**
 
 Se puede comprobar de la siguiente manera:
@@ -19,7 +19,7 @@ uv --version
 docker --version
 ```
 
-En caso de no tener instaladas estas dependencias 
+En caso de no tener instaladas estas dependencias
 
 ### Instalar uv
 
@@ -40,7 +40,7 @@ No hace falta instalar Python: uv descarga la versión que necesita el proyecto.
 
 ### Instalar Docker
 
-1. Descarga **Docker Desktop** 
+1. Descarga **Docker Desktop**
 2. Instálalo y **ábrelo**.
 3. Comprueba con `docker --version`.
 
@@ -48,7 +48,7 @@ No hace falta instalar Python: uv descarga la versión que necesita el proyecto.
 
 ```bash
 git clone https://github.com/avmilvil/Proyecto_OPCUA.git
-cd Proyecto_OPC_UA
+cd Proyecto_OPCUA
 ```
 
 ## 3. Instalar las dependencias
@@ -104,14 +104,13 @@ Deberías ver las 3 zonas en verde (**NORMAL**) y las gráficas moviéndose.
 
 ## 6. Probarlo
 
-| Botón | Qué hace |
-|---|---|
+| Botón                              | Qué hace                                                            |
+| ----------------------------------- | -------------------------------------------------------------------- |
 | **Disparar alarma aleatoria** | Provoca una alarma en una zona al azar (tarda unos 10 s en aparecer) |
-| **Parar alarma** | Reconoce la alarma de esa zona (pasa a ámbar) |
-| **Reiniciar sistema** | Devuelve todas las zonas a la normalidad |
+| **Parar alarma**              | Reconoce la alarma de esa zona (pasa a ámbar)                       |
+| **Reiniciar sistema**         | Devuelve todas las zonas a la normalidad                             |
 
 ## 7. Parar todo
 
 - En cada una de las 4 terminales: `Ctrl + C`.
 - Dashboard: `Ctrl + C` en su terminal y luego `docker compose down`.
-
