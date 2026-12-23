@@ -1,56 +1,117 @@
-﻿# Proyecto OPC UA
-## Puertos y endpoints locales
+﻿# Proyecto OPC UA · Planta Pegatron
 
-Todos los servidores OPC UA se ejecutan en la misma máquina (`localhost`)
-y cada uno usa un puerto único y fijo para evitar conflictos de red.
+Monitorización de 3 zonas industriales con OPC UA y un dashboard web.
+Esta guía explica cómo ejecutarlo desde cero.
 
-### Tabla de endpoints
+## 1. Requisitos
 
-| Componente | Capa | Puerto | Endpoint OPC UA |
-|---|---|---|---|
-| Middleware Planta_Pegatron | 2 | 4840 | `opc.tcp://localhost:4840` |
-| Zona1_Soldadura_SMT | 1 | 4841 | `opc.tcp://localhost:4841` |
-| Zona2_Almacen_MSD | 1 | 4842 | `opc.tcp://localhost:4842` |
-| Zona3_Sala_Testing | 1 | 4843 | `opc.tcp://localhost:4843` |
-| HMI web (FastAPI) | 3 | 8000 (HTTP) | `http://localhost:8000` — cliente de 4840 |
-| Validador del XML (`validar_xmls_unificado.py`) | test | 4849 | `opc.tcp://127.0.0.1:4849/pegatron/test` (temporal) |
+Necesitas tener instalado:
 
-### Reglas de uso
+- **Git**
+- **uv** 
+- **Docker Desktop**
 
-1. **Un puerto, un servidor.** Ningún puerto puede compartirse entre componentes.
-2. **Los puertos no se cambian** sin avisar al equipo y actualizar este README.
-3. **Los clientes (HMI web, Prosys) se conectan únicamente a `opc.tcp://localhost:4840`** (Middleware).
-4. **El Middleware se conecta como cliente** a los endpoints 4841, 4842 y 4843.
-5. Los servidores de zona escuchan en `opc.tcp://0.0.0.0:<puerto>/` y los clientes
-   se conectan usando `opc.tcp://localhost:<puerto>`.
+Se puede comprobar de la siguiente manera:
 
-### Orden de arranque
+```bash
+git --version
+uv --version
+docker --version
+```
 
-1. Zona1_Soldadura_SMT (4841)
-2. Zona2_Almacen_MSD (4842)
-3. Zona3_Sala_Testing (4843)
-4. Middleware (4840)
-5. HMI web: `uv run uvicorn cliente_hmi:app --app-dir FastApi --port 8000`
-   (o `docker compose up --build`) y abrir `http://localhost:8000`.
-   Prosys OPC UA Browser/Monitor sigue funcionando contra 4840 si se necesita.
+En caso de no tener instaladas estas dependencias 
 
-> El Middleware va después de las zonas porque necesita que existan para suscribirse.
+### Instalar uv
 
-### Documentación
+**Windows** (PowerShell):
 
-Cada feature está documentada en [`docs/`](docs/README.md).
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+```
 
-### Comprobar que un puerto está libre
+**macOS / Linux**:
 
-- Windows: `netstat -ano | findstr :4841`
-- Linux/macOS: `lsof -i :4841`
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
 
-Si el comando devuelve una línea, el puerto está ocupado por otro proceso.
+Cierra y vuelve a abrir la terminal, y comprueba con `uv --version`.
+No hace falta instalar Python: uv descarga la versión que necesita el proyecto.
 
-### Solución de problemas
+### Instalar Docker
 
-| Síntoma | Causa probable | Solución |
-|---|---|---|
-| `Address already in use` | Puerto ocupado por otra instancia | Cerrar el proceso anterior o revisar con netstat/lsof |
-| El Middleware no conecta | Zonas no iniciadas | Arrancar primero los tres servidores de zona |
-| Prosys no muestra nodos | Endpoint equivocado | Usar `opc.tcp://localhost:4840` |
+1. Descarga **Docker Desktop** 
+2. Instálalo y **ábrelo**.
+3. Comprueba con `docker --version`.
+
+## 2. Descargar el proyecto
+
+```bash
+git clone https://github.com/avmilvil/Proyecto_OPCUA.git
+cd Proyecto_OPC_UA
+```
+
+## 3. Instalar las dependencias
+
+Desde la carpeta del proyecto:
+
+```bash
+uv sync
+```
+
+## 4. Arrancar el proyecto
+
+Se necesitan **4 terminales** abiertas en la carpeta del proyecto, una por componente.
+Arráncalas **en este orden** y espera a ver `Escuchando en…` antes de abrir la siguiente.
+
+**Terminal 1** · Zona 1 (Soldadura SMT):
+
+```bash
+uv run zonas/zona1_soldadura_smt.py
+```
+
+**Terminal 2** · Zona 2 (Almacén MSD):
+
+```bash
+uv run zonas/zona2_almacen_msd.py
+```
+
+**Terminal 3** · Zona 3 (Sala de Testing):
+
+```bash
+uv run zonas/zona3_sala_testing.py
+```
+
+**Terminal 4** · Middleware:
+
+```bash
+uv run middleware/servidor_middleware.py
+```
+
+Cuando las 4 estén en marcha, arranca el dashboard con Docker (en una quinta terminal):
+
+```bash
+docker compose up --build
+```
+
+La primera vez tarda un poco porque construye la imagen.
+
+## 5. Abrir el dashboard
+
+Abre en el navegador: **http://localhost:8000**
+
+Deberías ver las 3 zonas en verde (**NORMAL**) y las gráficas moviéndose.
+
+## 6. Probarlo
+
+| Botón | Qué hace |
+|---|---|
+| **Disparar alarma aleatoria** | Provoca una alarma en una zona al azar (tarda unos 10 s en aparecer) |
+| **Parar alarma** | Reconoce la alarma de esa zona (pasa a ámbar) |
+| **Reiniciar sistema** | Devuelve todas las zonas a la normalidad |
+
+## 7. Parar todo
+
+- En cada una de las 4 terminales: `Ctrl + C`.
+- Dashboard: `Ctrl + C` en su terminal y luego `docker compose down`.
+
