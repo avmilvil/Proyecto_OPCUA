@@ -140,7 +140,7 @@ async def bucle_opcua():
 
                 sub = await client.create_subscription(500, ManejadorEventos())
                 for n in ZONAS:
-                    await sub.subscribe_events(estado.nodo(n * 100))
+                    await sub.subscribe_events(estado.nodo(n * 100).nodeid)
 
                 estado.conectado = True
                 estado.error = None
